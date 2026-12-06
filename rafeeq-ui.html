@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>رفيق – مهارات الطفل</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef5f4;--card:#fff;--ink:#23424a;--mute:#5f7a80;--pri:#2b7a78;--soft:#dcece9;--sun:#f2b84b;--sunsoft:#fdeccb;--ok:#5aa77f;--line:#d3e3e0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15262a;--card:#1f343a;--ink:#e6f1ef;--mute:#9fb8b9;--soft:#27434a;--sunsoft:#4a3f25;--line:#34505a}}
+:root[data-theme="dark"]{--bg:#15262a;--card:#1f343a;--ink:#e6f1ef;--mute:#9fb8b9;--soft:#27434a;--sunsoft:#4a3f25;--line:#34505a}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:Cairo,Tahoma,sans-serif;font-size:17px;line-height:1.5}
+#app{max-width:430px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;position:relative;background:var(--bg)}
+@media(min-width:480px){#app{min-height:min(860px,100%);margin-top:12px;border-radius:32px;border:1px solid var(--line);overflow:hidden}}
+.rm *{animation:none!important;transition:none!important}
+header{display:flex;align-items:center;gap:10px;padding:16px 18px 8px}
+header h1{font-size:22px;font-weight:800;flex:1}
+main{flex:1;padding:8px 18px 24px;overflow-y:auto}
+.card{background:var(--card);border-radius:22px;padding:16px;margin-bottom:12px;border:1px solid var(--line)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:58px;border:0;border-radius:20px;background:var(--pri);color:#fff;font:800 18px Cairo,sans-serif;cursor:pointer;margin-top:10px}
+.btn.alt{background:var(--soft);color:var(--ink)}
+.btn.sun{background:var(--sun);color:#3a2a00}
+.ib{min-width:52px;min-height:52px;border-radius:16px;border:1px solid var(--line);background:var(--card);font-size:22px;cursor:pointer;color:var(--ink)}
+input{width:100%;min-height:56px;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;font:600 17px Cairo,sans-serif;margin-bottom:12px}
+label{font-weight:600;color:var(--mute);display:block;margin-bottom:4px}
+nav{display:flex;border-top:1px solid var(--line);background:var(--card)}
+nav button{flex:1;min-height:64px;border:0;background:none;color:var(--mute);font:600 13px Cairo,sans-serif;cursor:pointer}
+nav button b{display:block;font-size:24px;font-weight:400}
+nav button.on{color:var(--pri);font-weight:800}
+.row{display:flex;align-items:center;gap:12px}
+.big{font-size:44px;line-height:1}
+.mute{color:var(--mute);font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px;text-align:center;font:800 16px Cairo,sans-serif;color:var(--ink);cursor:pointer;min-height:110px}
+.tile .big{display:block;margin-bottom:6px}
+.cat{display:flex;align-items:center;gap:14px;width:100%;text-align:right;background:var(--card);border:2px solid var(--line);border-radius:24px;padding:16px;margin-bottom:12px;color:var(--ink);font-family:inherit;cursor:pointer}
+.cat.on{border-color:var(--pri);background:var(--soft)}
+.cat b{display:block;font-size:18px}
+.chip{display:inline-block;background:var(--soft);border-radius:999px;padding:2px 12px;font-size:14px;font-weight:600;margin:2px 0 0 6px}
+.chip.sun{background:var(--sunsoft)}
+.bar{height:12px;border-radius:9px;background:var(--soft);overflow:hidden;margin:6px 0 14px}
+.bar i{display:block;height:100%;background:var(--pri);border-radius:9px;transition:width .5s}
+.stage{border-radius:26px;aspect-ratio:4/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;position:relative;margin-bottom:12px;text-align:center}
+.vid{background:linear-gradient(160deg,#cfe6e2,#e9f3d9)}
+.cam{background:#1f2f33;color:#e6f1ef;border:6px solid var(--sun)}
+[data-theme="dark"] .vid{background:linear-gradient(160deg,#2b4a50,#2f4a3a)}
+.play{position:absolute;bottom:12px;inset-inline-end:12px;background:#fff;color:#23424a;border-radius:50%;width:44px;height:44px;display:grid;place-items:center;font-size:18px}
+.live{position:absolute;top:12px;inset-inline-start:14px;font-size:14px;font-weight:600;display:flex;gap:6px;align-items:center}
+.live::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--sun)}
+.center{text-align:center}
+.spin{width:64px;height:64px;border-radius:50%;border:8px solid var(--soft);border-top-color:var(--pri);animation:sp 1.6s linear infinite;margin:20px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.pulse{width:150px;height:150px;border-radius:50%;background:var(--soft);display:grid;place-items:center;margin:24px auto;font-size:56px;animation:pu 2.4s ease-in-out infinite}
+@keyframes pu{50%{transform:scale(1.07)}}
+.tl{position:relative;padding-inline-start:16px;border-inline-start:3px solid var(--line);margin-inline-start:8px}
+.item{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:12px 14px;margin-bottom:10px;position:relative;width:100%;text-align:right;color:var(--ink);font-family:inherit;cursor:pointer}
+.item.done{opacity:.6}.item.up{opacity:.85}
+.item.now{border:3px solid var(--sun);background:var(--sunsoft);padding:16px}
+.item .e{font-size:34px}
+.tick{margin-inline-start:auto;color:var(--ok);font-size:26px;font-weight:800}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:300px;margin:16px auto}
+.keys button{min-height:64px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:800 24px Cairo,sans-serif}
+.dots{display:flex;gap:12px;justify-content:center;margin:12px}
+.dots i{width:18px;height:18px;border-radius:50%;border:2px solid var(--pri)}.dots i.f{background:var(--pri)}
+.tg{width:56px;height:32px;border-radius:20px;background:var(--line);position:relative;border:0;cursor:pointer}
+.tg::after{content:"";position:absolute;top:4px;inset-inline-start:4px;width:24px;height:24px;border-radius:50%;background:#fff;transition:inset-inline-start .2s}
+.tg.on{background:var(--pri)}.tg.on::after{inset-inline-start:28px}
+.lock{background:var(--sunsoft);border-radius:14px;padding:6px 12px;font-size:14px;font-weight:600}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.pick button{min-height:52px;min-width:52px;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:600 16px Cairo,sans-serif;padding:0 12px}
+.pick button.on{border-color:var(--pri);background:var(--soft)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const K=[
+{id:'bed',c:'ind',t:'ترتيب السرير',e:'🛏️',cam:1,st:['شدّ الملاءة على السرير','طبّق البطانية بالطول','ضع الوسادة في مكانها','انظر: السرير مرتّب']},
+{id:'sweep',c:'ind',t:'كنس الأرض',e:'🧹',cam:1,st:['أمسك المكنسة','اكنس من الأطراف للمنتصف','اجمع الغبار في الجاروف','ضعه في سلة المهملات']},
+{id:'greet',c:'soc',t:'إلقاء السلام عند دخول الفصل',e:'👋',cam:0,st:['ادخل الفصل','ألقِ السلام','اجلس في مقعدك','أخرج أدواتك']},
+{id:'wood',c:'voc',t:'نجّار: صندوق خشب',e:'🔨',cam:1,st:['افرد الألواح على الطاولة','اطرق المسمار الأول','اجمع الجانب والقاعدة','ثبّت الظهر','ارفع الصندوق أمام الكاميرا']}];
+const C={ind:['🏠','مهارات الاستقلالية'],soc:['🤝','المهارات الاجتماعية'],voc:['🧰','التأهيل المهني']};
+let SCH=[{t:'07:30',n:'الفطار',e:'🥣',sk:[],d:1},{t:'09:00',n:'جلسة التخاطب',e:'🗣️',sk:[],d:1},{t:'11:00',n:'ترتيب السرير',e:'🛏️',sk:['bed']},{t:'13:00',n:'إلقاء السلام',e:'👋',sk:['greet']},{t:'16:00',n:'نشاط رياضي',e:'⚽',sk:[]}];
+let CARDS=[{n:'الكارت الأزرق',s:'bed'},{n:'الكارت الأخضر',s:'wood'}];
+const S={scr:'login',tab:'home',mode:'care',cat:'ind',sk:null,st:0,ph:'watch',tried:0,pin:'',nfc:0,sound:1,rm:0,dark:0,form:{n:'',t:'12:00',e:'🍽️',sk:[]},back:'home'};
+const $=s=>document.getElementById(s);
+const sk=id=>K.find(k=>k.id==id);
+function go(s,o){Object.assign(S,o||{},{scr:s});R()}
+function tab(t){go('main',{tab:t,mode:'care'})}
+function hd(t,back,extra){return `<header>${back?`<button class="ib" aria-label="رجوع" onclick="${back}">→</button>`:''}<h1>${t}</h1>${extra||''}</header>`}
+function nav(){const T=[['home','🏡','الرئيسية'],['skills','📚','المهارات'],['sched','🗓️','الجدول'],['set','⚙️','الإعدادات']];
+return `<nav>${T.map(t=>`<button class="${S.tab==t[0]?'on':''}" onclick="tab('${t[0]}')"><b>${t[1]}</b>${t[2]}</button>`).join('')}</nav>`}
+function item(x,i,child){const nowI=2;const cls=i<nowI?'done':i==nowI?'now':'up';
+return `<button class="item ${cls}" onclick="${x.sk.length?`openSk('${x.sk[0]}')`:''}"><span class="e">${x.e}</span><span><b>${x.n}</b><br><span class="mute">${x.t}${x.sk.length?' · '+x.sk.length+' فيديو':''}</span></span>${i<nowI?'<span class="tick">✓</span>':i==nowI?'<span class="chip sun" style="margin-inline-start:auto">الآن</span>':''}</button>`}
+function openSk(id){S.sk=id;if(S.mode=='child'){S.st=0;S.ph='watch';S.tried=0;go(sk(id).cam?'guide':'plain')}else go('detail',{back:S.tab})}
+function skCard(k){return `<button class="item" onclick="openSk('${k.id}')"><span class="e">${k.e}</span><span><b>${k.t}</b><br><span class="mute">${k.st.length} خطوات · ${k.cam?'بفحص الكاميرا':'فيديو فقط'}</span></span></button>`}
+
+const V={
+login(){return `<main class="center" style="padding-top:48px"><div class="big">🌱</div><h1 style="font-size:34px;font-weight:800;margin:8px 0 4px">رفيق</h1><p class="mute" style="margin-bottom:28px">خطوة بخطوة نتعلّم باستقلالية</p>
+<div style="text-align:right"><label>البريد الإلكتروني</label><input type="email" value="mama@example.com"><label>كلمة المرور</label><input type="password" value="12345678"></div>
+<button class="btn" onclick="go('kids')">تسجيل الدخول</button><button class="btn alt" onclick="go('kids')">إنشاء حساب جديد</button><p class="mute" style="margin-top:14px">نسيت كلمة المرور؟</p></main>`},
+kids(){return `${hd('من سيتعلّم اليوم؟')}<main>${[['سارة','👧','٧ سنوات'],['يوسف','👦','٩ سنوات']].map(k=>`<button class="cat" onclick="tab('home')"><span class="big">${k[1]}</span><span><b>${k[0]}</b><span class="mute">${k[2]}</span></span></button>`).join('')}<button class="btn alt">＋ إضافة طفل</button></main>`},
+home(){return `${hd('أهلًا، أم سارة 👋','',`<button class="ib" onclick="go('kids')" aria-label="تبديل الطفل">👧</button>`)}<main>
+<div class="card"><b>جدول سارة اليوم</b><div class="bar"><i style="width:40%"></i></div><p class="mute">أنجزت ٢ من ٥ · القادم: ترتيب السرير ١١:٠٠</p></div>
+<div class="grid"><button class="tile" onclick="tab('skills')"><span class="big">▶️</span>ابدأ مهارة</button><button class="tile" onclick="go('nfc',{nfc:0})"><span class="big">📲</span>مسح كارت NFC</button><button class="tile" onclick="tab('sched')"><span class="big">✏️</span>تعديل الجدول</button><button class="tile" onclick="S.mode='child';go('chome')"><span class="big">🧒</span>وضع الطفل</button></div></main>${nav()}`},
+skills(){const l=K.filter(k=>k.c==S.cat);return `${hd('مكتبة المهارات')}<main>${Object.keys(C).map(c=>`<button class="cat ${S.cat==c?'on':''}" onclick="S.cat='${c}';R()"><span class="big">${C[c][0]}</span><b>${C[c][1]}</b></button>`).join('')}<h2 style="font-size:19px;margin:14px 0 8px">${C[S.cat][1]}</h2>${l.map(skCard).join('')}</main>${nav()}`},
+detail(){const k=sk(S.sk);return `${hd(k.t,`tab('${S.back}')`)}<main><div class="stage vid"><span class="big" style="font-size:72px">${k.e}</span><span class="play">▶</span></div>
+<div class="card"><b>الخطوات</b>${k.st.map((s,i)=>`<div class="row" style="padding:8px 0"><span class="chip">${i+1}</span>${s}</div>`).join('')}</div>
+<button class="btn" onclick="S.st=0;S.ph='watch';S.tried=0;go('${k.cam?'guide':'plain'}')">ابدأ الآن</button><button class="btn alt" onclick="tab('sched')">أضِفها إلى الجدول</button></main>`},
+guide(){const k=sk(S.sk),n=k.st.length,p=S.ph,s=k.st[S.st];
+const top=`<header><button class="ib" aria-label="خروج" onclick="exitG()">${S.mode=='child'?'🔒':'✕'}</button><h1>${k.t}</h1><span class="chip">الخطوة ${S.st+1} من ${n}</span></header>`;
+const bar=`<div style="padding:0 18px"><div class="bar"><i style="width:${(S.st+(p=='ok'?1:0))/n*100}%"></i></div></div>`;
+let b='';
+if(p=='watch')b=`<div class="stage vid"><span style="font-size:72px">${k.e}</span><b>${s}</b><span class="play">▶</span></div><div class="grid"><button class="btn alt" style="margin:0">🔁 إعادة</button><button class="btn alt" style="margin:0">🐢 ببطء</button></div><button class="btn" onclick="S.ph='do';R()">أنا جاهز، دوري الآن</button>`;
+if(p=='do')b=`<div class="stage cam"><span class="live">الكاميرا تعمل</span><span style="font-size:72px">🧒</span><b style="font-size:20px">${s}</b></div><button class="btn sun" onclick="check()">أنهيت الخطوة ✋</button><p class="center mute" style="margin-top:12px"><a href="#" onclick="S.ph='ok';R();return false" style="color:var(--mute)">تأكيد من المشرف (يدويًا)</a></p>`;
+if(p=='check')b=`<div class="center"><div class="spin"></div><h2>لحظة، نتأكد…</h2><p class="mute">ننظر إلى ما فعلته</p></div>`;
+if(p=='ok')b=`<div class="center"><div class="big" style="font-size:84px;margin:16px">🌟</div><h2 style="font-size:28px">أحسنت!</h2><p class="mute">نجحت في هذه الخطوة</p></div><button class="btn" onclick="nextSt()">${S.st+1<n?'الخطوة التالية':'إنهاء'}</button>`;
+if(p=='bad')b=`<div class="center"><div class="big" style="font-size:72px;margin:12px">💛</div><h2 style="font-size:26px">لنحاول مرة أخرى</h2></div><div class="card" style="background:var(--sunsoft)"><b>تلميح:</b> شاهد الخطوة مرة ثانية ثم جرّب. أنت تستطيع!</div><button class="btn" onclick="S.ph='watch';R()">🔁 شاهد الخطوة</button><button class="btn alt" onclick="S.ph='do';R()">جرّب مباشرة</button>`;
+if(p=='done')b=`<div class="center"><div class="big" style="font-size:96px;margin:16px">🏆</div><h2 style="font-size:30px">أنهيت كل الخطوات!</h2><p class="mute">حصلت على ملصق جديد</p><div class="big" style="margin:12px">⭐⭐⭐</div></div><button class="btn" onclick="exitG(1)">تم</button>`;
+return top+bar+`<main>${b}</main>`},
+plain(){const k=sk(S.sk);return `<header><button class="ib" aria-label="خروج" onclick="exitG()">${S.mode=='child'?'🔒':'✕'}</button><h1>${k.t}</h1></header><main><div class="stage vid" style="aspect-ratio:3/4"><span style="font-size:90px">${k.e}</span><span class="play" style="width:64px;height:64px;font-size:26px">▶</span></div><button class="btn" onclick="exitG(1)">شاهدت الفيديو ✓</button></main>`},
+nfc(){const k=sk('bed');return `${hd('كارت NFC','tab(\'home\')')}<main class="center">${S.nfc?`<div class="big" style="font-size:72px;margin:20px">✅</div><h2>تم التعرّف على الكارت</h2><div class="card" style="margin-top:16px"><span class="big">${k.e}</span><br><b>${k.t}</b></div><button class="btn" onclick="openSk('bed')">افتح المهارة</button>`:`<div class="pulse">📲</div><h2>ضع الكارت خلف الجهاز</h2><p class="mute">سنفتح المهارة تلقائيًا</p><button class="btn alt" onclick="S.nfc=1;R()">محاكاة قراءة كارت</button><p class="mute" style="margin-top:16px">الكارت غير معروف؟ اختر المهارة يدويًا من المكتبة</p>`}</main>`},
+cards(){return `${hd('ربط كروت NFC','tab(\'set\')')}<main>${CARDS.map(c=>`<div class="card row"><span class="big">🏷️</span><span><b>${c.n}</b><br><span class="mute">${sk(c.s).t}</span></span><button class="ib" style="margin-inline-start:auto" onclick="CARDS=CARDS.filter(x=>x!=CARDS.find(y=>y.n=='${c.n}'));R()" aria-label="حذف">🗑️</button></div>`).join('')}<button class="btn" onclick="CARDS.push({n:'كارت جديد '+(CARDS.length+1),s:'sweep'});R()">＋ مسح كارت وربطه بمهارة</button></main>`},
+sched(){return `${hd('جدول سارة')}<main><div class="pick">${['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس'].map((d,i)=>`<button class="${i==1?'on':''}">${d}</button>`).join('')}</div>${SCH.map((x,i)=>item(x,i)).join('')}<button class="btn" onclick="go('add')">＋ إضافة نشاط</button><button class="btn alt" onclick="go('rem')">معاينة التذكير</button></main>${nav()}`},
+add(){const f=S.form;return `${hd('نشاط جديد','tab(\'sched\')')}<main><label>اسم النشاط</label><input value="${f.n}" oninput="S.form.n=this.value" placeholder="مثال: الغداء"><label>الوقت</label><input type="time" value="${f.t}" onchange="S.form.t=this.value"><label>الأيقونة</label><div class="pick">${['🍽️','🛁','📖','🎨','⚽','🗣️'].map(e=>`<button class="${f.e==e?'on':''}" onclick="S.form.e='${e}';R()">${e}</button>`).join('')}</div><label>فيديوهات مرتبطة</label><div class="pick">${K.map(k=>`<button class="${f.sk.includes(k.id)?'on':''}" onclick="togSk('${k.id}')">${k.e} ${k.t}</button>`).join('')}</div><label>التنبيه</label><div class="card row"><span>🔔 صوت واهتزاز</span><button class="tg on" style="margin-inline-start:auto" onclick="this.classList.toggle('on')" aria-label="تبديل"></button></div><button class="btn" onclick="saveSch()">حفظ</button></main>`},
+rem(){return `<main class="center" style="display:flex;flex-direction:column;justify-content:center;background:var(--sunsoft)"><div class="big" style="font-size:110px">🥣</div><h1 style="font-size:36px;margin:12px">حان وقت الفطار!</h1><p class="mute">الساعة ٧:٣٠</p><button class="btn" style="min-height:72px;font-size:22px" onclick="go(S.mode=='child'?'chome':'main')">ابدأ</button><button class="btn alt" onclick="go(S.mode=='child'?'chome':'main')">بعد قليل</button></main>`},
+chome(){const now=SCH[2],nx=SCH[3];return `<header><h1>مرحبًا يا سارة 🌈</h1><button class="ib" aria-label="خروج للمشرف" onclick="go('pin',{pin:''})">🔒</button></header><main>
+<p class="mute" style="margin-bottom:6px">الآن</p><button class="item now" style="min-height:130px" onclick="openSk('${now.sk[0]}')"><span class="e" style="font-size:64px">${now.e}</span><span><b style="font-size:24px">${now.n}</b><br>${now.t}</span></button>
+<p class="mute" style="margin:10px 0 6px">بعد ذلك</p><button class="item up" onclick="openSk('${nx.sk[0]}')"><span class="e">${nx.e}</span><span><b>${nx.n}</b><br><span class="mute">${nx.t}</span></span></button>
+<p class="mute" style="margin:14px 0 6px">يومي</p><div class="tl">${SCH.map((x,i)=>item(x,i)).join('')}</div></main>`},
+pin(){return `<main class="center" style="padding-top:40px"><div class="big">🔐</div><h2 style="margin:8px">رمز المشرف</h2><p class="mute">(للتجربة: 1234)</p><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<S.pin.length?'f':''}"></i>`).join('')}</div><div class="keys">${[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(x=>`<button ${x===''?'style="visibility:hidden"':''} onclick="key('${x}')">${x}</button>`).join('')}</div><button class="btn alt" onclick="go('chome')">رجوع</button></main>`},
+set(){const t=(l,k)=>`<div class="card row"><span>${l}</span><button class="tg ${S[k]?'on':''}" style="margin-inline-start:auto" aria-label="${l}" onclick="S.${k}=S.${k}?0:1;tgl()"></button></div>`;
+const l=(i,l,a)=>`<button class="item" onclick="${a||''}"><span class="e" style="font-size:26px">${i}</span><b>${l}</b></button>`;
+return `${hd('الإعدادات')}<main>${l('👧','ملفات الأطفال',"go('kids')")}${l('📲','ربط كروت NFC',"go('cards')")}${l('🔐','تغيير رمز المشرف')}${l('🔔','الإشعارات')}${l('📷','أذونات الكاميرا والخصوصية')}${t('🔊 الصوت','sound')}${t('🐢 تقليل الحركة','rm')}${t('🌙 الوضع الداكن','dark')}<button class="btn alt" onclick="if(confirm('هل تريد تسجيل الخروج؟'))go('login')">تسجيل الخروج</button></main>${nav()}`},
+main(){return V[S.tab]()}
+};
+function R(){const a=$('app');a.className=S.rm?'rm':'';document.documentElement.dataset.theme=S.dark?'dark':'light';
+a.innerHTML=V[S.scr]();a.scrollTop=0;if(S.scr=='main')a.innerHTML=V[S.tab]();a.querySelector('main')&&(a.querySelector('main').scrollTop=0)}
+function tgl(){R()}
+function check(){S.ph='check';R();setTimeout(()=>{if(S.ph!='check')return;if(S.st==1&&!S.tried){S.tried=1;S.ph='bad'}else S.ph='ok';R()},1800)}
+function nextSt(){if(S.st+1<sk(S.sk).st.length){S.st++;S.ph='watch'}else S.ph='done';R()}
+function exitG(ok){if(S.mode=='child'){if(ok)go('chome');else go('pin',{pin:''})}else go('main',{tab:'home'})}
+function key(x){if(x=='⌫')S.pin=S.pin.slice(0,-1);else if(S.pin.length<4)S.pin+=x;if(S.pin.length==4){if(S.pin=='1234'){S.mode='care';return tab('home')}S.pin=''}R()}
+function togSk(id){const a=S.form.sk;a.includes(id)?a.splice(a.indexOf(id),1):a.push(id);R()}
+function saveSch(){const f=S.form;SCH.push({t:f.t,n:f.n||'نشاط جديد',e:f.e,sk:[...f.sk]});SCH.sort((a,b)=>a.t<b.t?-1:1);S.form={n:'',t:'12:00',e:'🍽️',sk:[]};tab('sched')}
+R();
+</script>
+</body>
+</html>

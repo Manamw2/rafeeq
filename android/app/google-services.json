@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "112931597379",
+    "project_id": "rafeeq-28411",
+    "storage_bucket": "rafeeq-28411.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:112931597379:android:2bc70de8c83860610778f6",
+        "android_client_info": {
+          "package_name": "com.example.rafeeq"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDzjj3YkNt10qON8Zy3L_4LidFaWYTvpY0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

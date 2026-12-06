@@ -1,0 +1,61 @@
+{
+  "bed": {
+    "category": "independence",
+    "title": "ترتيب السرير",
+    "thumbnail": "",
+    "cameraCheck": true,
+    "steps": [
+      {
+        "text": "شدّ الملاءة على السرير",
+        "videoUrl": "asset:assets/videos/bed_1.mp4",
+        "checkPrompt": "The sheet is pulled flat and smooth across the whole mattress."
+      },
+      {
+        "text": "طبّق البطانية بالطول",
+        "videoUrl": "asset:assets/videos/bed_2.mp4",
+        "checkPrompt": "The blanket is folded in half lengthwise and laid at the foot of the bed."
+      },
+      {
+        "text": "ضع الوسادة في مكانها",
+        "videoUrl": "asset:assets/videos/bed_3.mp4",
+        "checkPrompt": "The pillow is placed at the head of the bed, centered."
+      }
+    ]
+  },
+  "greet": {
+    "category": "social",
+    "title": "إلقاء السلام عند دخول الفصل",
+    "thumbnail": "",
+    "cameraCheck": false,
+    "steps": [
+      {
+        "text": "ادخل الفصل وألقِ السلام على من فيه",
+        "videoUrl": "asset:assets/videos/greet_1.mp4",
+        "checkPrompt": ""
+      }
+    ]
+  },
+  "wood": {
+    "category": "vocational",
+    "title": "نجّار: صندوق خشب",
+    "thumbnail": "",
+    "cameraCheck": true,
+    "steps": [
+      {
+        "text": "افرد الألواح على الطاولة",
+        "videoUrl": "asset:assets/videos/wood_1.mp4",
+        "checkPrompt": "Wooden boards are laid flat on the table."
+      },
+      {
+        "text": "اطرق المسمار الأول",
+        "videoUrl": "asset:assets/videos/wood_2.mp4",
+        "checkPrompt": "The child holds a hammer and a nail is driven into the wood."
+      },
+      {
+        "text": "ارفع الصندوق أمام الكاميرا",
+        "videoUrl": "asset:assets/videos/wood_3.mp4",
+        "checkPrompt": "The child holds the finished wooden box up in front of the camera."
+      }
+    ]
+  }
+}
