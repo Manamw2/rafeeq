@@ -18,9 +18,15 @@ class SkillVideoPlayerPage extends ConsumerWidget {
   const SkillVideoPlayerPage({
     super.key,
     required this.skillId,
+    this.onCompleted,
+    this.onExit,
+    this.completeButtonLabel,
   });
 
   final String skillId;
+  final VoidCallback? onCompleted;
+  final VoidCallback? onExit;
+  final String? completeButtonLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -65,7 +71,7 @@ class SkillVideoPlayerPage extends ConsumerWidget {
                 title: 'المهارة غير متوفرة',
                 subtitle: 'لم نعثر على هذه المهارة حاليًا.',
                 actionLabel: 'تم',
-                onAction: () => context.pop(),
+                onAction: onExit ?? () => context.pop(),
               ),
             ),
           );
@@ -82,9 +88,9 @@ class SkillVideoPlayerPage extends ConsumerWidget {
               child: EmptyState(
                 emoji: '🎬',
                 title: 'لا توجد خطوات فيديو لهذه المهارة بعد',
-                subtitle: 'يمكنك العودة لتفاصيل المهارة الآن.',
-                actionLabel: 'تم',
-                onAction: () => context.pop(),
+                subtitle: 'يمكنك المتابعة الآن.',
+                actionLabel: completeButtonLabel ?? 'تم',
+                onAction: onCompleted ?? () => context.pop(),
               ),
             ),
           );
@@ -93,6 +99,9 @@ class SkillVideoPlayerPage extends ConsumerWidget {
         return _SkillStepsVideoPlayer(
           key: ValueKey<String>(skill.id),
           skill: skill,
+          onCompleted: onCompleted,
+          onExit: onExit,
+          completeButtonLabel: completeButtonLabel,
         );
       },
     );
@@ -103,9 +112,15 @@ class _SkillStepsVideoPlayer extends ConsumerStatefulWidget {
   const _SkillStepsVideoPlayer({
     super.key,
     required this.skill,
+    this.onCompleted,
+    this.onExit,
+    this.completeButtonLabel,
   });
 
   final Skill skill;
+  final VoidCallback? onCompleted;
+  final VoidCallback? onExit;
+  final String? completeButtonLabel;
 
   @override
   ConsumerState<_SkillStepsVideoPlayer> createState() =>
@@ -359,8 +374,22 @@ class _SkillStepsVideoPlayerState
     unawaited(_loadStep(_currentStepIndex));
   }
 
-  void _finish() {
-    context.pop();
+  void _exit() {
+    final callback = widget.onExit;
+    if (callback != null) {
+      callback();
+    } else {
+      context.pop();
+    }
+  }
+
+  void _complete() {
+    final callback = widget.onCompleted;
+    if (callback != null) {
+      callback();
+    } else {
+      context.pop();
+    }
   }
 
   @override
@@ -485,7 +514,7 @@ class _SkillStepsVideoPlayerState
 
     return Row(
       children: [
-        _ClosePlayerButton(onPressed: _finish),
+        _ClosePlayerButton(onPressed: _exit),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Text(
@@ -714,12 +743,12 @@ class _SkillStepsVideoPlayerState
     if (_isLastStep || _isAllCompleted) {
       return BigButton(
         key: const Key('video_done_button'),
-        label: 'تم',
+        label: widget.completeButtonLabel ?? 'تم',
         icon: Icons.check_rounded,
         variant: _isAllCompleted
             ? BigButtonVariant.sun
             : BigButtonVariant.primary,
-        onPressed: _finish,
+        onPressed: _complete,
       );
     }
 

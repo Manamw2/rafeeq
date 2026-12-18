@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'features/reminders/data/notification_service.dart';
+import 'features/reminders/state/notification_providers.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -11,9 +13,21 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
+  NotificationService notificationService = createPlatformNotificationService();
+  try {
+    await notificationService.init();
+  } catch (error, stackTrace) {
+    debugPrint('Failed to initialize notifications: $error\n$stackTrace');
+    notificationService.dispose();
+    notificationService = NoOpNotificationService();
+  }
+
   runApp(
-    const ProviderScope(
-      child: RafeeqApp(),
+    ProviderScope(
+      overrides: [
+        notificationServiceProvider.overrideWithValue(notificationService),
+      ],
+      child: const RafeeqApp(),
     ),
   );
 }

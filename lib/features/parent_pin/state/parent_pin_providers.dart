@@ -5,6 +5,7 @@ import '../../auth/state/auth_providers.dart';
 import '../../children/state/children_providers.dart';
 import '../data/parent_pin_repository.dart';
 import '../data/pin_hasher.dart';
+import 'device_binding_provider.dart';
 
 final pinHasherProvider = Provider<PinHasher>((ref) {
   return PinHasher();
@@ -34,17 +35,17 @@ final hasParentPinProvider = Provider<bool?>((ref) {
 class ChildModeNotifier extends Notifier<bool> {
   @override
   bool build() {
-    // Reset child mode whenever auth user signs out or changes.
-    ref.watch(currentUidProvider);
-    return false;
+    return ref.watch(
+      deviceBindingProvider.select((s) => s.childModeActive),
+    );
   }
 
-  void enterChildMode() {
-    state = true;
+  Future<bool> enterChildMode() {
+    return ref.read(deviceBindingProvider.notifier).enterChildMode();
   }
 
-  void exitChildMode() {
-    state = false;
+  Future<void> exitChildMode() {
+    return ref.read(deviceBindingProvider.notifier).exitChildMode();
   }
 }
 
@@ -97,6 +98,34 @@ class ParentPinController extends Notifier<AsyncValue<void>> {
     }
   }
 
+  /// Verifies [pin] against the stored parent PIN hash without leaving child
+  /// mode (used for PIN-protected caregiver actions inside child mode).
+  Future<bool> verifyPin(String pin) async {
+    final uid = ref.read(currentUidProvider);
+    if (uid == null || !PinHasher.isValidPin(pin)) {
+      return false;
+    }
+
+    state = const AsyncLoading();
+    try {
+      var storedHash = ref.read(parentPinHashProvider).asData?.value;
+      storedHash ??= await ref.read(parentPinRepositoryProvider).getPinHash(uid);
+
+      final isValid = storedHash != null &&
+          ref.read(pinHasherProvider).verifyPin(pin, storedHash);
+
+      if (ref.mounted) {
+        state = const AsyncData(null);
+      }
+      return isValid;
+    } catch (error, stackTrace) {
+      if (ref.mounted) {
+        state = AsyncError(error, stackTrace);
+      }
+      return false;
+    }
+  }
+
   Future<bool> verifyAndExitChildMode(String pin) async {
     final uid = ref.read(currentUidProvider);
     if (uid == null || !PinHasher.isValidPin(pin)) {
@@ -113,9 +142,11 @@ class ParentPinController extends Notifier<AsyncValue<void>> {
 
       if (ref.mounted) {
         if (isValid) {
-          ref.read(childModeProvider.notifier).exitChildMode();
+          await ref.read(childModeProvider.notifier).exitChildMode();
         }
-        state = const AsyncData(null);
+        if (ref.mounted) {
+          state = const AsyncData(null);
+        }
       }
       return isValid;
     } catch (error, stackTrace) {
@@ -124,6 +155,18 @@ class ParentPinController extends Notifier<AsyncValue<void>> {
       }
       return false;
     }
+  }
+
+  /// Saves a newly chosen PIN (e.g. after forgot-PIN re-authentication or
+  /// missing-PIN recovery) and exits child mode so the device is unbound just
+  /// like a normal PIN exit.
+  Future<bool> resetPinAndExitChildMode(String pin) async {
+    final saved = await saveNewPin(pin);
+    if (!saved || !ref.mounted) {
+      return false;
+    }
+    await ref.read(childModeProvider.notifier).exitChildMode();
+    return true;
   }
 }
 

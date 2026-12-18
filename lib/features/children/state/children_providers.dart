@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/firebase/firestore_provider.dart';
 import '../../auth/state/auth_providers.dart';
+import '../../parent_pin/state/device_binding_provider.dart';
 import '../data/child_profile.dart';
 import '../data/children_repository.dart';
 
@@ -29,17 +30,17 @@ final childrenStreamProvider = StreamProvider<List<ChildProfile>>((ref) {
 class SelectedChildIdNotifier extends Notifier<String?> {
   @override
   String? build() {
-    // Automatically reset selection when the signed-in user changes or signs out.
-    ref.watch(currentUidProvider);
-    return null;
+    return ref.watch(
+      deviceBindingProvider.select((s) => s.selectedChildId),
+    );
   }
 
   void select(String childId) {
-    state = childId;
+    ref.read(deviceBindingProvider.notifier).selectChild(childId);
   }
 
   void clear() {
-    state = null;
+    ref.read(deviceBindingProvider.notifier).clearSelectedChild();
   }
 }
 

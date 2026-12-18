@@ -117,8 +117,11 @@ class SkillDetailPage extends ConsumerWidget {
                 BigButton(
                   label: 'ابدأ الآن',
                   icon: Icons.play_arrow_rounded,
-                  onPressed: () =>
-                      context.push(AppRoutes.skillPlayPath(skill.id)),
+                  onPressed: () => context.push(
+                    skill.cameraCheck
+                        ? AppRoutes.skillGuidedPath(skill.id)
+                        : AppRoutes.skillPlayPath(skill.id),
+                  ),
                 ),
               ],
             );

@@ -20,3 +20,31 @@ skills/{skillId}             // shared, read-only for users, seeded manually
   - thumbnail: string        // Storage download URL
   - cameraCheck: bool        // true = guided step mode, false = plain video
   - steps: array<map>        // [{ text: string, videoUrl: string }]
+
+
+## Schedule rules
+- days uses DateTime.weekday numbers: 1=Mon ... 7=Sun. An empty days list means "every day".
+- time is "HH:mm", 24-hour, device local time.
+- "Now" item = the latest item whose time has passed today and is not done. "Next" = the first item after the current time.
+- Completions: users/{uid}/children/{childId}/completions/{yyyy-MM-dd_itemId}.
+- An item with skills is done when the child finishes its last skill. An item without skills is done when the child taps "خلصت".
+
+## Reminder rules
+- Local notifications only (flutter_local_notifications). No server, no FCM.
+- Android only. Guard everything with kIsWeb / Platform checks so the Chrome build doesn't crash.
+- Notifications are scheduled on the device for the SELECTED child's schedule.
+- Use the device's real timezone (flutter_timezone + timezone). Never hardcode a timezone.
+- Item with empty days = every day. Otherwise repeat weekly on each selected day (1=Mon ... 7=Sun).
+- Gentle wording: title "حان وقت <title>!", body "اضغط للبدء". Default sound, no aggressive vibration.
+- Notification ids are deterministic from itemId + weekday, so rescheduling never duplicates.
+
+## Guided step mode rules
+- Applies to skills with cameraCheck = true. cameraCheck = false stays plain video.
+- Phases per step: watch, do (camera on), check, ok, bad. After the last step: done.
+- Camera is front-facing, ON only during the "do" phase, and released in every other phase and on exit.
+- Never save, upload or log camera frames. Frames stay in memory only.
+- Child-facing wording is positive only: wrong = "لنحاول مرة أخرى" with a hint, no red, no buzzers.
+- Retries are unlimited. No attempt counter is shown to the child.
+- Checking goes through an abstract StepChecker interface. Step 8 implements ManualStepChecker; Step 9 adds the AI one.
+- In child mode, only a PIN-protected caregiver confirmation can mark a step correct in manual mode.
+- Guided mode must work in caregiver mode (from the skill detail) and in child mode (from the 6b activity player).

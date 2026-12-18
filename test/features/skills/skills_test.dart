@@ -8,6 +8,9 @@ import 'package:rafeeq/features/auth/data/auth_repository.dart';
 import 'package:rafeeq/features/auth/state/auth_providers.dart';
 import 'package:rafeeq/features/children/data/child_profile.dart';
 import 'package:rafeeq/features/children/state/children_providers.dart';
+import 'package:rafeeq/features/guided/data/camera_permission_service.dart';
+import 'package:rafeeq/features/guided/data/camera_service.dart';
+import 'package:rafeeq/features/guided/state/camera_providers.dart';
 import 'package:rafeeq/features/parent_pin/state/parent_pin_providers.dart';
 import 'package:rafeeq/features/skills/data/skill.dart';
 import 'package:rafeeq/features/skills/state/skills_providers.dart';
@@ -215,6 +218,13 @@ void main() {
               (source) => FakeSkillVideoController(source: source),
             ),
             screenWakeLockProvider.overrideWithValue(FakeScreenWakeLock()),
+            cameraServiceProvider.overrideWithValue(FakeCameraService()),
+            cameraPermissionServiceProvider.overrideWithValue(
+              FakeCameraPermissionService(
+                currentStatus: CameraPermissionStatus.granted,
+                requestResult: CameraPermissionStatus.granted,
+              ),
+            ),
           ],
           child: const RafeeqApp(),
         ),
@@ -313,20 +323,53 @@ void main() {
       expect(startButton, findsOneWidget);
       expect(tester.getSize(startButton).height, greaterThanOrEqualTo(56));
 
-      // Tapping "ابدأ الآن" opens the full-screen plain video player (even for cameraCheck=true).
+      // Tapping "ابدأ الآن" on cameraCheck=true opens guided mode (caregiver mode, no PIN needed).
       await tester.tap(startButton);
       await tester.pumpAndSettle();
       expect(find.byType(NavigationBar), findsNothing);
       expect(find.text('الخطوة 1 من 2'), findsOneWidget);
+      expect(find.byKey(const Key('guided_ready_button')), findsOneWidget);
 
-      // Advance to the final step and tap "تم" to return to the detail screen.
-      await tester.tap(find.widgetWithText(BigButton, 'الخطوة التالية'));
+      // Complete step 1 in guided mode.
+      await tester.tap(find.byKey(const Key('guided_ready_button')));
       await tester.pumpAndSettle();
-      expect(find.text('الخطوة 2 من 2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('guided_finish_step_button')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('guided_manual_correct_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('guided_next_step_button')));
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(BigButton, 'تم'));
+      // Step 2 starts at watch phase.
+      expect(find.text('الخطوة 2 من 2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('guided_ready_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('guided_finish_step_button')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('guided_manual_correct_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('guided_next_step_button')));
+      await tester.pumpAndSettle();
+
+      // Done screen -> tap "تم" returns to skill detail.
+      await tester.tap(find.byKey(const Key('guided_done_button')));
       await tester.pumpAndSettle();
       expect(find.text('الخطوات'), findsOneWidget);
+
+      // Navigate back and verify cameraCheck=false still uses the plain player.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المهارات الاجتماعية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('إلقاء السلام عند دخول الفصل'));
+      await tester.pumpAndSettle();
+      final plainStartButton = find.widgetWithText(BigButton, 'ابدأ الآن');
+      await tester.scrollUntilVisible(plainStartButton, 200);
+      await tester.pumpAndSettle();
+      await tester.tap(plainStartButton);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('video_next_step_button')), findsOneWidget);
+      expect(find.text('الخطوة 1 من 3'), findsOneWidget);
     });
   });
 }

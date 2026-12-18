@@ -59,14 +59,39 @@ class _PinSetupPageState extends ConsumerState<PinSetupPage> {
       return;
     }
 
+    final wasInChildMode = ref.read(childModeProvider);
+    if (wasInChildMode) {
+      final reset = await ref
+          .read(parentPinControllerProvider.notifier)
+          .resetPinAndExitChildMode(_firstPin);
+      if (!mounted) return;
+
+      if (reset) {
+        context.go(AppRoutes.caregiverHome);
+      } else {
+        setState(() {
+          _currentInput = '';
+          _hintMessage = 'تعذّر حفظ الرمز الآن، تحقق من الاتصال وحاول مرة أخرى.';
+        });
+      }
+      return;
+    }
+
     final saved = await ref
         .read(parentPinControllerProvider.notifier)
         .saveNewPin(_firstPin);
     if (!mounted) return;
 
     if (saved) {
-      ref.read(childModeProvider.notifier).enterChildMode();
-      context.go(AppRoutes.childHome);
+      final entered = await ref
+          .read(childModeProvider.notifier)
+          .enterChildMode();
+      if (!mounted) return;
+      if (entered) {
+        context.go(AppRoutes.childHome);
+      } else {
+        context.go(AppRoutes.childPicker);
+      }
     } else {
       setState(() {
         _currentInput = '';
@@ -79,6 +104,8 @@ class _PinSetupPageState extends ConsumerState<PinSetupPage> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final isLoading = ref.watch(parentPinControllerProvider).isLoading;
+    final isLockedWithoutPin =
+        ref.watch(childModeProvider) && ref.watch(hasParentPinProvider) == false;
 
     return Scaffold(
       body: SafeArea(
@@ -130,13 +157,14 @@ class _PinSetupPageState extends ConsumerState<PinSetupPage> {
                   ),
                   const SizedBox(height: AppSpacing.xs),
                 ],
-                BigButton(
-                  label: 'رجوع',
-                  variant: BigButtonVariant.secondary,
-                  onPressed: isLoading
-                      ? null
-                      : () => context.go(AppRoutes.caregiverHome),
-                ),
+                if (!isLockedWithoutPin)
+                  BigButton(
+                    label: 'رجوع',
+                    variant: BigButtonVariant.secondary,
+                    onPressed: isLoading
+                        ? null
+                        : () => context.go(AppRoutes.caregiverHome),
+                  ),
               ],
             ),
           ),

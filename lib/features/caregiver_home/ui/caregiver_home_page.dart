@@ -21,8 +21,15 @@ class CaregiverHomePage extends ConsumerWidget {
       if (!context.mounted) return;
 
       if (hasPin) {
-        ref.read(childModeProvider.notifier).enterChildMode();
-        context.go(AppRoutes.childHome);
+        final entered = await ref
+            .read(childModeProvider.notifier)
+            .enterChildMode();
+        if (!context.mounted) return;
+        if (entered) {
+          context.go(AppRoutes.childHome);
+        } else {
+          context.go(AppRoutes.childPicker);
+        }
       } else {
         context.go(AppRoutes.pinSetup);
       }

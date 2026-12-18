@@ -166,7 +166,7 @@ const Skill _twoStepSkill = Skill(
   category: SkillCategories.independence,
   title: 'ترتيب السرير',
   thumbnail: '',
-  cameraCheck: true,
+  cameraCheck: false,
   steps: <SkillStep>[
     SkillStep(
       text: 'شدّ الملاءة على السرير',
