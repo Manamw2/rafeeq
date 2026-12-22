@@ -42,9 +42,18 @@ skills/{skillId}             // shared, read-only for users, seeded manually
 - Applies to skills with cameraCheck = true. cameraCheck = false stays plain video.
 - Phases per step: watch, do (camera on), check, ok, bad. After the last step: done.
 - Camera is front-facing, ON only during the "do" phase, and released in every other phase and on exit.
-- Never save, upload or log camera frames. Frames stay in memory only.
+ Never save, upload or log camera frames. Frames stay in memory only.
 - Child-facing wording is positive only: wrong = "لنحاول مرة أخرى" with a hint, no red, no buzzers.
 - Retries are unlimited. No attempt counter is shown to the child.
 - Checking goes through an abstract StepChecker interface. Step 8 implements ManualStepChecker; Step 9 adds the AI one.
 - In child mode, only a PIN-protected caregiver confirmation can mark a step correct in manual mode.
 - Guided mode must work in caregiver mode (from the skill detail) and in child mode (from the 6b activity player).
+
+## AI check rules
+- Frames are captured only in the "doing" phase after the child taps "أنهيت الخطوة".
+- A frame is JPEG, downscaled (longest side ~768px), sent once, never stored. Any temp file is deleted immediately.
+- The AI returns JSON only: {correct: bool, confidence: number 0-1, hint: string in Arabic}.
+- Low confidence, a timeout, an offline state or a malformed answer all fall back to the manual caregiver panel. Never block the child.
+- The prompt is neutral and describes what correct looks like (the step's checkPrompt). It never describes or comments on the child.
+- Wrong answers get a gentle Arabic hint. No negative words.
+- API key and model id come from .env.

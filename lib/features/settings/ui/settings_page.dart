@@ -10,9 +10,36 @@ import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/big_button.dart';
 import '../../auth/data/auth_error_mapper.dart';
 import '../../auth/state/auth_providers.dart';
+import '../../guided/state/ai_check_settings_provider.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
+
+  Future<void> _onToggleAiCheck(
+    BuildContext context,
+    WidgetRef ref,
+    bool desiredEnabled,
+  ) async {
+    final notifier = ref.read(aiCheckSettingsProvider.notifier);
+    final current = await notifier.ensureLoaded();
+    if (!context.mounted) return;
+
+    if (!desiredEnabled) {
+      await notifier.setEnabled(false);
+      return;
+    }
+
+    if (!current.consentAccepted) {
+      final accepted = await showAiCheckConsentDialog(context);
+      if (!accepted || !context.mounted) {
+        return;
+      }
+      await notifier.acceptConsentAndEnable();
+      return;
+    }
+
+    await notifier.setEnabled(true);
+  }
 
   Future<void> _confirmAndSignOut(BuildContext context, WidgetRef ref) async {
     final palette = context.colors;
@@ -66,7 +93,9 @@ class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
+    final palette = context.colors;
     final isLoading = ref.watch(authControllerProvider).isLoading;
+    final aiSettings = ref.watch(aiCheckSettingsProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('الإعدادات')),
@@ -88,7 +117,38 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
+            AppCard(
+              key: const Key('settings_ai_check_card'),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: AppSpacing.xs,
+              ),
+              child: SwitchListTile(
+                key: const Key('settings_ai_check_switch'),
+                value: aiSettings.isEffectivelyEnabled,
+                activeThumbColor: palette.primary,
+                title: Text(
+                  kAiCameraCheckSettingTitle,
+                  style: textTheme.titleMedium,
+                ),
+                subtitle: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                  child: Text(
+                    kAiCameraCheckPrivacyNote,
+                    style: textTheme.bodySmall,
+                  ),
+                ),
+                onChanged: (value) => _onToggleAiCheck(context, ref, value),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            BigButton(
+              label: isLoading ? 'جاري تسجيل الخروج...' : 'تسجيل الخروج',
+              variant: BigButtonVariant.secondary,
+              onPressed: isLoading ? null : () => _confirmAndSignOut(context, ref),
+            ),
             if (kDebugMode) ...[
+              const SizedBox(height: AppSpacing.md),
               BigButton(
                 label: 'اختبار الإشعارات',
                 variant: BigButtonVariant.primary,
@@ -101,12 +161,13 @@ class SettingsPage extends ConsumerWidget {
                 onPressed: () => context.push(AppRoutes.cameraDebug),
               ),
               const SizedBox(height: AppSpacing.sm),
+              BigButton(
+                key: const Key('settings_ai_debug_button'),
+                label: 'تشخيص فحص الذكاء الاصطناعي',
+                variant: BigButtonVariant.secondary,
+                onPressed: () => context.push(AppRoutes.aiCheckDebug),
+              ),
             ],
-            BigButton(
-              label: isLoading ? 'جاري تسجيل الخروج...' : 'تسجيل الخروج',
-              variant: BigButtonVariant.secondary,
-              onPressed: isLoading ? null : () => _confirmAndSignOut(context, ref),
-            ),
           ],
         ),
       ),

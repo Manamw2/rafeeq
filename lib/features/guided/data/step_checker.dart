@@ -6,12 +6,39 @@ import 'package:flutter/foundation.dart';
 abstract final class StepCheckSource {
   static const String manual = 'manual';
   static const String ai = 'ai';
+  static const String skipped = 'skipped';
+}
+
+/// Default calm Arabic fallback message shown when AI checking is unavailable
+/// and caregiver help is needed.
+const String kDefaultAiUnavailableMessage = 'نحتاج مساعدة من المشرف';
+
+/// Cooperative cancellation token for an in-flight [StepChecker.check] call.
+///
+/// Allows callers (such as supervisor skip or leaving the guided screen) to
+/// cancel an active check immediately and ignore any late result.
+class StepCheckCancellationToken {
+  bool _isCancelled = false;
+  final Completer<void> _cancelledCompleter = Completer<void>();
+
+  bool get isCancelled => _isCancelled;
+
+  Future<void> get onCancelled => _cancelledCompleter.future;
+
+  void cancel() {
+    if (_isCancelled) return;
+    _isCancelled = true;
+    if (!_cancelledCompleter.isCompleted) {
+      _cancelledCompleter.complete();
+    }
+  }
 }
 
 /// Input passed to a [StepChecker] to verify whether a child completed a step.
 ///
-/// Camera frames are transient in-memory bytes only and must never be saved or
-/// logged.
+/// Camera frames are transient in-memory JPEG bytes only and must never be
+/// saved or logged. Uses a list so future multi-frame checks can be added
+/// without changing the [StepChecker] interface.
 @immutable
 class StepCheckRequest {
   const StepCheckRequest({
@@ -19,24 +46,38 @@ class StepCheckRequest {
     required this.stepIndex,
     required this.stepText,
     required this.checkPrompt,
-    this.cameraFrame,
+    this.cameraFrames = const <Uint8List>[],
+    this.cancellationToken,
   });
 
   final String skillId;
   final int stepIndex;
   final String stepText;
   final String checkPrompt;
-  final Uint8List? cameraFrame;
+  final List<Uint8List> cameraFrames;
+  final StepCheckCancellationToken? cancellationToken;
+
+  /// Convenience accessor for the primary frame (first frame if present).
+  Uint8List? get primaryFrame =>
+      cameraFrames.isEmpty ? null : cameraFrames.first;
 
   @override
   bool operator ==(Object other) {
-    return identical(this, other) ||
-        (other is StepCheckRequest &&
-            other.skillId == skillId &&
-            other.stepIndex == stepIndex &&
-            other.stepText == stepText &&
-            other.checkPrompt == checkPrompt &&
-            listEquals(other.cameraFrame, cameraFrame));
+    if (identical(this, other)) return true;
+    if (other is! StepCheckRequest) return false;
+    if (other.skillId != skillId ||
+        other.stepIndex != stepIndex ||
+        other.stepText != stepText ||
+        other.checkPrompt != checkPrompt ||
+        other.cameraFrames.length != cameraFrames.length) {
+      return false;
+    }
+    for (var i = 0; i < cameraFrames.length; i++) {
+      if (!listEquals(other.cameraFrames[i], cameraFrames[i])) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @override
@@ -45,7 +86,9 @@ class StepCheckRequest {
     stepIndex,
     stepText,
     checkPrompt,
-    cameraFrame == null ? null : Object.hashAll(cameraFrame!),
+    Object.hashAll(
+      cameraFrames.map((frame) => Object.hashAll(frame)),
+    ),
   );
 
   @override
@@ -55,7 +98,7 @@ class StepCheckRequest {
       'stepIndex: $stepIndex, '
       'stepText: $stepText, '
       'checkPrompt: $checkPrompt, '
-      'hasFrame: ${cameraFrame != null})';
+      'frameCount: ${cameraFrames.length})';
 }
 
 /// Outcome returned by a [StepChecker].
@@ -65,14 +108,41 @@ class StepCheckResult {
     required this.correct,
     required this.hint,
     required this.source,
+    this.isUnavailable = false,
+    this.confidence,
+    this.caregiverMessage = '',
   }) : assert(
-         source == StepCheckSource.manual || source == StepCheckSource.ai,
-         'StepCheckResult.source must be "manual" or "ai".',
+         source == StepCheckSource.manual ||
+             source == StepCheckSource.ai ||
+             source == StepCheckSource.skipped,
+         'StepCheckResult.source must be "manual", "ai", or "skipped".',
        );
+
+  /// Creates an unavailable result that falls back calmly to the manual
+  /// caregiver confirmation panel.
+  const StepCheckResult.unavailable({
+    this.caregiverMessage = kDefaultAiUnavailableMessage,
+    this.source = StepCheckSource.ai,
+    this.confidence,
+  }) : correct = false,
+       hint = '',
+       isUnavailable = true;
+
+  /// Creates an in-memory result for a supervisor-skipped step.
+  const StepCheckResult.skipped()
+    : correct = true,
+      hint = '',
+      source = StepCheckSource.skipped,
+      isUnavailable = false,
+      confidence = null,
+      caregiverMessage = '';
 
   final bool correct;
   final String hint;
   final String source;
+  final bool isUnavailable;
+  final double? confidence;
+  final String caregiverMessage;
 
   @override
   bool operator ==(Object other) {
@@ -80,21 +150,33 @@ class StepCheckResult {
         (other is StepCheckResult &&
             other.correct == correct &&
             other.hint == hint &&
-            other.source == source);
+            other.source == source &&
+            other.isUnavailable == isUnavailable &&
+            other.confidence == confidence &&
+            other.caregiverMessage == caregiverMessage);
   }
 
   @override
-  int get hashCode => Object.hash(correct, hint, source);
+  int get hashCode => Object.hash(
+    correct,
+    hint,
+    source,
+    isUnavailable,
+    confidence,
+    caregiverMessage,
+  );
 
   @override
   String toString() =>
-      'StepCheckResult(correct: $correct, hint: $hint, source: $source)';
+      'StepCheckResult('
+      'correct: $correct, '
+      'hint: $hint, '
+      'source: $source, '
+      'isUnavailable: $isUnavailable, '
+      'confidence: $confidence)';
 }
 
 /// Interface for checking whether the current guided step was completed.
-///
-/// Step 8 provides [ManualStepChecker]; Step 9 plugs an AI checker behind the
-/// exact same interface without changing the guided session flow.
 abstract class StepChecker {
   Future<StepCheckResult> check(StepCheckRequest request);
 }
@@ -103,8 +185,8 @@ abstract class StepChecker {
 typedef ManualStepDecisionCallback =
     Future<StepCheckResult> Function(StepCheckRequest request);
 
-/// Thrown internally when an in-flight manual check is cancelled (for example,
-/// when leaving the guided screen).
+/// Thrown internally when an in-flight check is cancelled (for example, when
+/// skipping a step or leaving the guided screen).
 class StepCheckCancelledException implements Exception {
   const StepCheckCancelledException();
 }

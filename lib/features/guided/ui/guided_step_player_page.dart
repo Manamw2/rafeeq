@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,9 +15,11 @@ import '../../parent_pin/state/parent_pin_providers.dart';
 import '../../skills/data/skill.dart';
 import '../../skills/state/skills_providers.dart';
 import '../../skills/ui/skill_video_controller.dart';
+import '../data/ai_check_config.dart';
 import '../data/camera_permission_service.dart';
 import '../data/camera_service.dart';
 import '../data/step_checker.dart';
+import '../state/ai_check_settings_provider.dart';
 import '../state/camera_providers.dart';
 import '../state/guided_providers.dart';
 import '../state/guided_session_notifier.dart';
@@ -30,6 +33,12 @@ enum _DoingCameraSubState {
   showingPermissionPrompt,
   showingCameraUnavailable,
   live,
+}
+
+enum _CaregiverMenuAction {
+  confirmStep,
+  retryStep,
+  skipCheck,
 }
 
 /// Full-screen guided step player for skills with `cameraCheck == true`.
@@ -176,6 +185,8 @@ class _GuidedSkillSessionViewState
   _DoingCameraSubState _doingCameraState = _DoingCameraSubState.idle;
   int _cameraEpoch = 0;
   bool _confirmingPin = false;
+  bool _capturingFrame = false;
+  bool _openingCaregiverMenu = false;
 
   GuidedStepSessionNotifier get _sessionNotifier =>
       ref.read(guidedStepSessionProvider(widget.skill).notifier);
@@ -216,6 +227,9 @@ class _GuidedSkillSessionViewState
     )..attach();
 
     unawaited(_enterWatchPhase(0));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_maybeShowCaregiverConsentDialog());
+    });
   }
 
   @override
@@ -228,6 +242,32 @@ class _GuidedSkillSessionViewState
     unawaited(_setWakeLock(false, force: true));
     unawaited(_cameraLifecycle.detach());
     super.dispose();
+  }
+
+  Future<void> _maybeShowCaregiverConsentDialog() async {
+    if (!mounted) return;
+    // Never show caregiver consent prompts in child mode.
+    if (ref.read(childModeProvider)) return;
+    final envConfig = ref.read(aiEnvConfigProvider);
+    if (!envConfig.isConfigured) return;
+
+    final settingsNotifier = ref.read(aiCheckSettingsProvider.notifier);
+    final settings = await settingsNotifier.ensureLoaded();
+    if (!mounted ||
+        ref.read(childModeProvider) ||
+        settings.consentAccepted ||
+        settings.consentPromptedOnGuidedLaunch) {
+      return;
+    }
+
+    final accepted = await showAiCheckConsentDialog(context);
+    if (!mounted) return;
+
+    if (accepted) {
+      await settingsNotifier.acceptConsentAndEnable();
+    } else {
+      await settingsNotifier.declineConsentOnGuidedLaunch();
+    }
   }
 
   void _onManualCoordinatorChanged() {
@@ -515,11 +555,47 @@ class _GuidedSkillSessionViewState
   }
 
   Future<void> _finishDoingStep() async {
-    _cameraEpoch++;
-    await _cameraLifecycle.deactivate();
-    if (!mounted) return;
-    // Preview-only in Step 8: never capture, save, or log frames.
-    await _sessionNotifier.finishDoing(cameraFrame: null);
+    if (_capturingFrame) return;
+    setState(() {
+      _capturingFrame = true;
+    });
+
+    final captureEpoch = ++_cameraEpoch;
+    final cameraService = ref.read(cameraServiceProvider);
+    final activeChecker = ref.read(stepCheckerProvider);
+    final shouldCaptureFrame =
+        cameraService.isOpen && activeChecker is! ManualStepChecker;
+
+    Uint8List? capturedFrame;
+    try {
+      if (shouldCaptureFrame) {
+        try {
+          capturedFrame = await cameraService.captureJpegFrame();
+        } catch (_) {
+          capturedFrame = null;
+        }
+      }
+    } finally {
+      // Always release the camera right after capture (or immediately in manual mode).
+      await _cameraLifecycle.deactivate();
+      if (mounted) {
+        setState(() {
+          _capturingFrame = false;
+        });
+      }
+    }
+
+    if (!mounted ||
+        captureEpoch != _cameraEpoch ||
+        _session.phase != GuidedStepPhase.doing) {
+      return;
+    }
+
+    await _sessionNotifier.finishDoing(
+      cameraFrames: capturedFrame == null
+          ? const <Uint8List>[]
+          : <Uint8List>[capturedFrame],
+    );
   }
 
   Future<void> _proceedWithManualFallback() async {
@@ -549,6 +625,164 @@ class _GuidedSkillSessionViewState
     } finally {
       _confirmingPin = false;
     }
+  }
+
+  bool _isCaregiverMenuAvailable(GuidedStepPhase phase) {
+    return phase == GuidedStepPhase.watch ||
+        phase == GuidedStepPhase.doing ||
+        phase == GuidedStepPhase.checking ||
+        phase == GuidedStepPhase.retry;
+  }
+
+  Future<void> _openCaregiverMenu() async {
+    if (_openingCaregiverMenu || !_isCaregiverMenuAvailable(_session.phase)) {
+      return;
+    }
+    _openingCaregiverMenu = true;
+    try {
+      final palette = context.colors;
+      final textTheme = Theme.of(context).textTheme;
+
+      final selected = await showModalBottomSheet<_CaregiverMenuAction>(
+        context: context,
+        backgroundColor: palette.card,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppSpacing.radiusStage),
+          ),
+        ),
+        builder: (sheetContext) {
+          return SafeArea(
+            child: Padding(
+              key: const Key('guided_caregiver_menu_sheet'),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'خيارات المشرف',
+                    style: textTheme.titleLarge,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  BigButton(
+                    key: const Key('caregiver_menu_confirm_option'),
+                    label: 'تأكيد الخطوة',
+                    icon: Icons.check_circle_outline_rounded,
+                    variant: BigButtonVariant.primary,
+                    onPressed: () => Navigator.of(
+                      sheetContext,
+                    ).pop(_CaregiverMenuAction.confirmStep),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  BigButton(
+                    key: const Key('caregiver_menu_retry_option'),
+                    label: 'نحاول مرة أخرى',
+                    icon: Icons.refresh_rounded,
+                    variant: BigButtonVariant.secondary,
+                    onPressed: () => Navigator.of(
+                      sheetContext,
+                    ).pop(_CaregiverMenuAction.retryStep),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  BigButton(
+                    key: const Key('caregiver_menu_skip_option'),
+                    label: 'تخطي الفحص',
+                    icon: Icons.fast_forward_rounded,
+                    variant: BigButtonVariant.secondary,
+                    onPressed: () => Navigator.of(
+                      sheetContext,
+                    ).pop(_CaregiverMenuAction.skipCheck),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+
+      if (selected == null || !mounted) return;
+
+      final isChildMode = ref.read(childModeProvider);
+      if (isChildMode) {
+        final subtitle = switch (selected) {
+          _CaregiverMenuAction.confirmStep =>
+            'أدخل رمز المشرف لتأكيد أن الخطوة صحيحة.',
+          _CaregiverMenuAction.retryStep =>
+            'أدخل رمز المشرف للمحاولة مرة أخرى.',
+          _CaregiverMenuAction.skipCheck =>
+            'أدخل رمز المشرف لتخطي الفحص لهذه الخطوة.',
+        };
+        final verified = await showCaregiverPinVerificationDialog(
+          context,
+          subtitle: subtitle,
+        );
+        if (!verified || !mounted) return;
+      } else if (selected == _CaregiverMenuAction.skipCheck) {
+        final confirmed = await _confirmCaregiverSkipDialog();
+        if (!confirmed || !mounted) return;
+      }
+
+      // Cancel any in-progress capture and release camera before transitioning.
+      _cameraEpoch++;
+      await _cameraLifecycle.deactivate();
+      if (!mounted) return;
+
+      switch (selected) {
+        case _CaregiverMenuAction.confirmStep:
+          _sessionNotifier.confirmStepManually();
+        case _CaregiverMenuAction.retryStep:
+          _sessionNotifier.retryStepManually();
+        case _CaregiverMenuAction.skipCheck:
+          _sessionNotifier.skipCurrentStep();
+      }
+    } finally {
+      _openingCaregiverMenu = false;
+    }
+  }
+
+  Future<bool> _confirmCaregiverSkipDialog() async {
+    final palette = context.colors;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          key: const Key('caregiver_skip_confirm_dialog'),
+          backgroundColor: palette.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusCard),
+            side: BorderSide(color: palette.line),
+          ),
+          title: const Text('تخطي الفحص'),
+          content: const Text(
+            'هل تريد تخطي الفحص لهذه الخطوة والانتقال لشاشة الإنجاز؟',
+          ),
+          actions: [
+            TextButton(
+              key: const Key('caregiver_skip_cancel_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('إلغاء'),
+            ),
+            TextButton(
+              key: const Key('caregiver_skip_confirm_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: TextButton.styleFrom(
+                foregroundColor: palette.primary,
+                textStyle: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+              child: const Text('تخطي الفحص'),
+            ),
+          ],
+        );
+      },
+    );
+    return confirmed == true;
   }
 
   void _exitSession() {
@@ -674,6 +908,10 @@ class _GuidedSkillSessionViewState
             ),
           ),
         ),
+        if (_isCaregiverMenuAvailable(session.phase)) ...[
+          const SizedBox(width: AppSpacing.xs),
+          _GuidedCaregiverMenuButton(onPressed: _openCaregiverMenu),
+        ],
       ],
     );
   }
@@ -980,10 +1218,10 @@ class _GuidedSkillSessionViewState
             const SizedBox(height: AppSpacing.sm),
             BigButton(
               key: const Key('guided_finish_step_button'),
-              label: 'أنهيت الخطوة',
+              label: _capturingFrame ? 'لحظة…' : 'أنهيت الخطوة',
               emoji: '✋',
               variant: BigButtonVariant.sun,
-              onPressed: _finishDoingStep,
+              onPressed: _capturingFrame ? null : _finishDoingStep,
             ),
           ],
         );
@@ -1025,6 +1263,9 @@ class _GuidedSkillSessionViewState
     final step = session.currentStep;
     final isChildMode = ref.watch(childModeProvider);
     final showManualPanel = _manualCoordinator.hasPendingRequest;
+    final aiFallbackMessage = session.caregiverFallbackMessage.isNotEmpty
+        ? session.caregiverFallbackMessage
+        : AiStepCheckConfig.defaultFallbackMessage;
 
     return Center(
       child: SingleChildScrollView(
@@ -1065,6 +1306,22 @@ class _GuidedSkillSessionViewState
                   borderColor: palette.sun,
                   child: Text(
                     'الكاميرا غير متاحة الآن، ويمكن للمشرف تأكيد الخطوة يدويًا بكل هدوء.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: palette.sunInk,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+              if (session.aiFallbackActive) ...[
+                const SizedBox(height: AppSpacing.md),
+                AppCard(
+                  key: const Key('guided_ai_fallback_banner'),
+                  backgroundColor: palette.sunSoft,
+                  borderColor: palette.sun,
+                  child: Text(
+                    aiFallbackMessage,
                     style: textTheme.bodyMedium?.copyWith(
                       color: palette.sunInk,
                       fontWeight: FontWeight.w700,
@@ -1334,6 +1591,44 @@ class _GuidedCloseButton extends StatelessWidget {
             child: Icon(
               Icons.close_rounded,
               color: palette.ink,
+              size: 26,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GuidedCaregiverMenuButton extends StatelessWidget {
+  const _GuidedCaregiverMenuButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.colors;
+    final radius = BorderRadius.circular(AppSpacing.radiusInput);
+
+    return Tooltip(
+      message: 'خيارات المشرف',
+      child: Material(
+        key: const Key('guided_caregiver_menu_button'),
+        color: palette.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: palette.line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: radius,
+          child: SizedBox(
+            width: AppSpacing.minTouchTarget,
+            height: AppSpacing.minTouchTarget,
+            child: Icon(
+              Icons.more_horiz_rounded,
+              color: palette.mute,
               size: 26,
             ),
           ),

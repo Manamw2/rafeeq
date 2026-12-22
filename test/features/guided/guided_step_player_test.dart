@@ -1,26 +1,40 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rafeeq/core/theme/app_theme.dart';
 import 'package:rafeeq/features/auth/data/auth_repository.dart';
 import 'package:rafeeq/features/auth/state/auth_providers.dart';
+import 'package:rafeeq/features/child_home/state/child_schedule_providers.dart';
+import 'package:rafeeq/features/child_home/ui/child_activity_player_page.dart';
 import 'package:rafeeq/features/children/data/child_profile.dart';
 import 'package:rafeeq/features/children/state/children_providers.dart';
+import 'package:rafeeq/features/guided/data/ai_check_config.dart';
 import 'package:rafeeq/features/guided/data/camera_permission_service.dart';
 import 'package:rafeeq/features/guided/data/camera_service.dart';
+import 'package:rafeeq/features/guided/data/step_checker.dart';
+import 'package:rafeeq/features/guided/state/ai_check_settings_provider.dart';
 import 'package:rafeeq/features/guided/state/camera_providers.dart';
+import 'package:rafeeq/features/guided/state/guided_providers.dart';
+import 'package:rafeeq/features/guided/state/guided_session_notifier.dart';
 import 'package:rafeeq/features/guided/ui/guided_step_player_page.dart';
 import 'package:rafeeq/features/parent_pin/data/pin_hasher.dart';
 import 'package:rafeeq/features/parent_pin/state/parent_pin_providers.dart';
+import 'package:rafeeq/features/schedule/data/schedule_item.dart';
+import 'package:rafeeq/features/schedule/state/schedule_providers.dart';
 import 'package:rafeeq/features/skills/data/skill.dart';
 import 'package:rafeeq/features/skills/state/skills_providers.dart';
 import 'package:rafeeq/features/skills/ui/skill_video_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/fake_auth_repository.dart';
+import '../child_home/fake_completions_repository.dart';
 import '../children/fake_children_repository.dart';
 import '../parent_pin/fake_parent_pin_repository.dart';
+import '../schedule/fake_schedule_repository.dart';
 import '../skills/fake_skills_repository.dart';
 import '../skills/skill_video_player_test.dart';
 
@@ -44,6 +58,26 @@ const Skill _guidedSkill = Skill(
   ],
 );
 
+class _FakeAiStepChecker implements StepChecker {
+  _FakeAiStepChecker({List<StepCheckResult>? results})
+    : _results = results ?? <StepCheckResult>[];
+
+  final List<StepCheckResult> _results;
+  final List<StepCheckRequest> requests = <StepCheckRequest>[];
+  Completer<StepCheckResult>? pendingCompleter;
+
+  @override
+  Future<StepCheckResult> check(StepCheckRequest request) {
+    requests.add(request);
+    if (_results.isNotEmpty) {
+      return Future<StepCheckResult>.value(_results.removeAt(0));
+    }
+    final completer = Completer<StepCheckResult>();
+    pendingCompleter = completer;
+    return completer.future;
+  }
+}
+
 Future<void> _enterPinDigits(
   WidgetTester tester,
   String digits, {
@@ -63,6 +97,19 @@ Future<void> _enterPinDigits(
   } else {
     await tester.pump(const Duration(milliseconds: 300));
   }
+}
+
+Future<void> _openCaregiverMenuAndPick(
+  WidgetTester tester,
+  Key optionKey,
+) async {
+  await tester.tap(find.byKey(const Key('guided_caregiver_menu_button')));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  expect(find.byKey(const Key('guided_caregiver_menu_sheet')), findsOneWidget);
+  await tester.tap(find.byKey(optionKey));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
 }
 
 void main() {
@@ -87,6 +134,8 @@ void main() {
     CameraPermissionStatus? requestPermissionResult,
     bool hasFrontCamera = true,
     bool failFirstVideoLoad = false,
+    StepChecker? checkerOverride,
+    AiEnvConfig envConfigOverride = const AiEnvConfig(apiKey: '', model: ''),
     VoidCallback? onCompleted,
     VoidCallback? onExit,
   }) async {
@@ -142,6 +191,12 @@ void main() {
         cameraServiceProvider.overrideWithValue(fakeCamera),
         cameraPermissionServiceProvider.overrideWithValue(fakePermission),
         screenWakeLockProvider.overrideWithValue(wakeLock),
+        aiEnvConfigProvider.overrideWithValue(envConfigOverride),
+        connectivityHintServiceProvider.overrideWithValue(
+          FakeConnectivityHintService(online: true),
+        ),
+        if (checkerOverride != null)
+          stepCheckerProvider.overrideWithValue(checkerOverride),
         skillVideoControllerFactoryProvider.overrideWithValue((source) {
           videoAttempt++;
           final ctrl = FakeSkillVideoController(
@@ -453,6 +508,454 @@ void main() {
       expect(env.camera.isOpen, isFalse);
       expect(env.createdVideos.every((v) => v.disposed), isTrue);
       expect(env.container.read(childModeProvider), isTrue);
+    },
+  );
+
+  testWidgets(
+    'AI flow captures frame before releasing camera and handles wrong, unavailable fallback, and correct transitions',
+    (tester) async {
+      final aiChecker = _FakeAiStepChecker(
+        results: <StepCheckResult>[
+          const StepCheckResult(
+            correct: false,
+            hint: 'لا تقلق، افرد الملاءة بهدوء',
+            source: StepCheckSource.ai,
+            confidence: 0.85,
+          ),
+          const StepCheckResult.unavailable(),
+          const StepCheckResult(
+            correct: true,
+            hint: '',
+            source: StepCheckSource.ai,
+            confidence: 0.94,
+          ),
+        ],
+      );
+
+      final env = await pumpGuidedPlayer(
+        tester,
+        inChildMode: false,
+        checkerOverride: aiChecker,
+      );
+
+      // Attempt 1: wrong -> retry phase with AI hint.
+      await tester.tap(find.byKey(const Key('guided_ready_button')));
+      await tester.pumpAndSettle();
+      expect(env.camera.isOpen, isTrue);
+
+      await tester.tap(find.byKey(const Key('guided_finish_step_button')));
+      await tester.pumpAndSettle();
+
+      expect(env.camera.captureCalls, 1);
+      expect(env.camera.isOpen, isFalse);
+      expect(aiChecker.requests.first.cameraFrames, hasLength(1));
+      expect(find.text('لنحاول مرة أخرى'), findsOneWidget);
+      expect(find.textContaining('لا تقلق، افرد الملاءة بهدوء'), findsOneWidget);
+
+      // Attempt 2: unavailable -> manual caregiver panel with calm fallback message.
+      await tester.tap(find.byKey(const Key('guided_try_directly_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('guided_finish_step_button')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(env.camera.captureCalls, 2);
+      expect(env.camera.isOpen, isFalse);
+      expect(find.byKey(const Key('guided_ai_fallback_banner')), findsOneWidget);
+      expect(find.text('نحتاج مساعدة من المشرف'), findsOneWidget);
+      expect(
+        find.byKey(const Key('guided_manual_confirmation_panel')),
+        findsOneWidget,
+      );
+
+      // Caregiver confirms step 1 manually -> correct -> step 2.
+      await tester.tap(find.byKey(const Key('guided_manual_correct_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('أحسنت!'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('guided_next_step_button')));
+      await tester.pumpAndSettle();
+
+      // Attempt 3 (Step 2): AI correct -> warm success screen with no hint.
+      await tester.tap(find.byKey(const Key('guided_ready_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('guided_finish_step_button')));
+      await tester.pumpAndSettle();
+
+      expect(env.camera.captureCalls, 3);
+      expect(env.camera.isOpen, isFalse);
+      expect(find.text('أحسنت!'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'supervisor skip from watch never opens camera, needs no PIN in caregiver mode (confirmation dialog only), and hides word skip from child',
+    (tester) async {
+      final aiChecker = _FakeAiStepChecker();
+      final env = await pumpGuidedPlayer(
+        tester,
+        inChildMode: false,
+        checkerOverride: aiChecker,
+      );
+
+      // Starts in watch; camera has never been opened.
+      expect(env.camera.openCalls, 0);
+      expect(env.camera.captureCalls, 0);
+
+      // Open caregiver menu and tap "تخطي الفحص".
+      await _openCaregiverMenuAndPick(
+        tester,
+        const Key('caregiver_menu_skip_option'),
+      );
+
+      // Caregiver mode: confirmation dialog shown, NO PIN dialog.
+      expect(find.byKey(const Key('caregiver_pin_dialog')), findsNothing);
+      expect(
+        find.byKey(const Key('caregiver_skip_confirm_dialog')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('caregiver_skip_confirm_button')));
+      await tester.pumpAndSettle();
+
+      // Normal warm success screen, never shows the word skip, camera never opened.
+      expect(find.text('أحسنت!'), findsOneWidget);
+      expect(find.textContaining('تخطي'), findsNothing);
+      expect(env.camera.openCalls, 0);
+      expect(env.camera.captureCalls, 0);
+      expect(aiChecker.requests, isEmpty);
+
+      final session = env.container.read(
+        guidedStepSessionProvider(_guidedSkill),
+      );
+      expect(session.stepSources[0], StepCheckSource.skipped);
+    },
+  );
+
+  testWidgets(
+    'supervisor skip from doing releases camera without capturing or sending a frame',
+    (tester) async {
+      final aiChecker = _FakeAiStepChecker();
+      final env = await pumpGuidedPlayer(
+        tester,
+        inChildMode: false,
+        checkerOverride: aiChecker,
+      );
+
+      await tester.tap(find.byKey(const Key('guided_ready_button')));
+      await tester.pumpAndSettle();
+      expect(env.camera.isOpen, isTrue);
+
+      await _openCaregiverMenuAndPick(
+        tester,
+        const Key('caregiver_menu_skip_option'),
+      );
+      await tester.tap(find.byKey(const Key('caregiver_skip_confirm_button')));
+      await tester.pumpAndSettle();
+
+      expect(env.camera.isOpen, isFalse);
+      expect(env.camera.captureCalls, 0);
+      expect(aiChecker.requests, isEmpty);
+      expect(find.text('أحسنت!'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'supervisor skip with a pending AI request cancels it and ignores late AI answer',
+    (tester) async {
+      final aiChecker = _FakeAiStepChecker();
+      await pumpGuidedPlayer(
+        tester,
+        inChildMode: false,
+        checkerOverride: aiChecker,
+      );
+
+      await tester.tap(find.byKey(const Key('guided_ready_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('guided_finish_step_button')));
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('لحظة، نتأكد…'), findsOneWidget);
+      expect(aiChecker.requests, hasLength(1));
+      final cancelToken = aiChecker.requests.single.cancellationToken!;
+      expect(cancelToken.isCancelled, isFalse);
+
+      // Skip while AI request is in flight.
+      await _openCaregiverMenuAndPick(
+        tester,
+        const Key('caregiver_menu_skip_option'),
+      );
+      await tester.tap(find.byKey(const Key('caregiver_skip_confirm_button')));
+      await tester.pumpAndSettle();
+
+      expect(cancelToken.isCancelled, isTrue);
+      expect(find.text('أحسنت!'), findsOneWidget);
+
+      // Late AI answer arrives with wrong=false -> must be ignored.
+      aiChecker.pendingCompleter!.complete(
+        const StepCheckResult(
+          correct: false,
+          hint: 'لا يجب أن يظهر',
+          source: StepCheckSource.ai,
+          confidence: 0.9,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('أحسنت!'), findsOneWidget);
+      expect(find.text('لنحاول مرة أخرى'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'child mode requires parent PIN for all caregiver menu options without leaving child mode, and skip works with AI off and camera permission denied',
+    (tester) async {
+      final env = await pumpGuidedPlayer(
+        tester,
+        inChildMode: true,
+        initialPermission: CameraPermissionStatus.denied,
+      );
+
+      // Option 1: "نحاول مرة أخرى" requires PIN in child mode.
+      await _openCaregiverMenuAndPick(
+        tester,
+        const Key('caregiver_menu_retry_option'),
+      );
+      expect(find.byKey(const Key('caregiver_pin_dialog')), findsOneWidget);
+      await _enterPinDigits(tester, '1234');
+      expect(find.text('لنحاول مرة أخرى'), findsOneWidget);
+      expect(env.container.read(childModeProvider), isTrue);
+
+      // Option 2: "تأكيد الخطوة" requires PIN in child mode.
+      await _openCaregiverMenuAndPick(
+        tester,
+        const Key('caregiver_menu_confirm_option'),
+      );
+      expect(find.byKey(const Key('caregiver_pin_dialog')), findsOneWidget);
+      await _enterPinDigits(tester, '1234');
+      expect(find.text('أحسنت!'), findsOneWidget);
+      expect(env.container.read(childModeProvider), isTrue);
+
+      // Move to step 2 -> Option 3: "تخطي الفحص" works with AI off & camera denied after PIN.
+      await tester.tap(find.byKey(const Key('guided_next_step_button')));
+      await tester.pumpAndSettle();
+      await _openCaregiverMenuAndPick(
+        tester,
+        const Key('caregiver_menu_skip_option'),
+      );
+      expect(find.byKey(const Key('caregiver_pin_dialog')), findsOneWidget);
+      await _enterPinDigits(tester, '1234');
+
+      expect(find.text('أحسنت!'), findsOneWidget);
+      expect(env.container.read(childModeProvider), isTrue);
+      expect(env.camera.openCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'skipping the last step counts as done and calls markDone through ChildActivityPlayerPage',
+    (tester) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(412, 915);
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      const oneStepSkill = Skill(
+        id: 'bed_one',
+        category: SkillCategories.independence,
+        title: 'ترتيب السرير',
+        thumbnail: '',
+        cameraCheck: true,
+        steps: <SkillStep>[
+          SkillStep(
+            text: 'شدّ الملاءة على السرير',
+            videoUrl: 'asset:assets/videos/bed_1.mp4',
+            checkPrompt: 'هل الملاءة مشدودة؟',
+          ),
+        ],
+      );
+      const item = ScheduleItem(
+        id: 'item_bed',
+        title: 'وقت النوم',
+        icon: '🛏️',
+        time: '20:00',
+        days: <int>[],
+        skillIds: <String>['bed_one'],
+      );
+
+      final fakeAuth = FakeAuthRepository(
+        initialUser: const AuthUser(uid: 'u1', email: 'mama@example.com'),
+      );
+      final fakeChildren = FakeChildrenRepository(
+        initialByUid: const <String, List<ChildProfile>>{
+          'u1': <ChildProfile>[
+            ChildProfile(id: 'c1', name: 'سارة', age: 7, avatar: '👧'),
+          ],
+        },
+      );
+      final hasher = PinHasher(iterations: 100);
+      final fakePin = FakeParentPinRepository(
+        initialHashes: <String, String>{'u1': hasher.hashPin('1234')},
+      );
+      final fakeSkills = FakeSkillsRepository(
+        initialSkills: const <Skill>[oneStepSkill],
+      );
+      final fakeSchedule = FakeScheduleRepository(
+        initialByChildId: const <String, List<ScheduleItem>>{
+          'c1': <ScheduleItem>[item],
+        },
+      );
+      final fakeCompletions = FakeCompletionsRepository();
+      final fakeCamera = FakeCameraService();
+      final fakePermission = FakeCameraPermissionService(
+        currentStatus: CameraPermissionStatus.denied,
+      );
+      final wakeLock = FakeScreenWakeLock();
+
+      addTearDown(() {
+        fakeAuth.dispose();
+        fakeChildren.dispose();
+        fakePin.dispose();
+        fakeSkills.dispose();
+        fakeSchedule.dispose();
+        fakeCompletions.dispose();
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(fakeAuth),
+          childrenRepositoryProvider.overrideWithValue(fakeChildren),
+          parentPinRepositoryProvider.overrideWithValue(fakePin),
+          pinHasherProvider.overrideWithValue(hasher),
+          skillsRepositoryProvider.overrideWithValue(fakeSkills),
+          scheduleRepositoryProvider.overrideWithValue(fakeSchedule),
+          completionsRepositoryProvider.overrideWithValue(fakeCompletions),
+          cameraServiceProvider.overrideWithValue(fakeCamera),
+          cameraPermissionServiceProvider.overrideWithValue(fakePermission),
+          screenWakeLockProvider.overrideWithValue(wakeLock),
+          aiEnvConfigProvider.overrideWithValue(
+            const AiEnvConfig(apiKey: '', model: ''),
+          ),
+          skillVideoControllerFactoryProvider.overrideWithValue(
+            (source) => FakeSkillVideoController(source: source),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(selectedChildIdProvider.notifier).select('c1');
+      await container.read(childModeProvider.notifier).enterChildMode();
+
+      final router = GoRouter(
+        initialLocation: '/child/home/activity/item_bed',
+        routes: [
+          GoRoute(
+            path: '/child/home',
+            builder: (context, state) => const Scaffold(
+              body: Center(child: Text('child_home_placeholder')),
+            ),
+          ),
+          GoRoute(
+            path: '/child/home/activity/:itemId',
+            builder: (context, state) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: ChildActivityPlayerPage(
+                itemId: state.pathParameters['itemId'] ?? '',
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp.router(
+            theme: AppTheme.light,
+            routerConfig: router,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Skip the only (last) step via caregiver menu + PIN.
+      await _openCaregiverMenuAndPick(
+        tester,
+        const Key('caregiver_menu_skip_option'),
+      );
+      await _enterPinDigits(tester, '1234');
+      expect(find.text('أحسنت!'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('guided_next_step_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('أنهيت كل الخطوات!'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('guided_done_button')));
+      await tester.pumpAndSettle();
+
+      expect(fakeCompletions.markDoneCalls, 1);
+      expect(
+        fakeCompletions.todayCompletionsFor('c1').map((c) => c.itemId),
+        contains('item_bed'),
+      );
+    },
+  );
+
+  testWidgets(
+    'never shows AI consent dialog in child mode',
+    (tester) async {
+      const configuredEnv = AiEnvConfig(
+        apiKey: 'configured-key',
+        model: 'gemini-3.5-flash-lite',
+      );
+
+      await pumpGuidedPlayer(
+        tester,
+        inChildMode: true,
+        envConfigOverride: configuredEnv,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ai_check_consent_dialog')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'shows one-time consent dialog on first caregiver guided skill launch and not again after accepting',
+    (tester) async {
+      const configuredEnv = AiEnvConfig(
+        apiKey: 'configured-key',
+        model: 'gemini-3.5-flash-lite',
+      );
+
+      final env = await pumpGuidedPlayer(
+        tester,
+        inChildMode: false,
+        envConfigOverride: configuredEnv,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ai_check_consent_dialog')), findsOneWidget);
+      expect(find.textContaining(kAiCameraCheckPrivacyNote), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('ai_consent_accept_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ai_check_consent_dialog')), findsNothing);
+      expect(
+        env.container.read(aiCheckSettingsProvider).isEffectivelyEnabled,
+        isTrue,
+      );
+
+      // Launching a second guided session does NOT re-show the consent dialog.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await pumpGuidedPlayer(
+        tester,
+        inChildMode: false,
+        envConfigOverride: configuredEnv,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ai_check_consent_dialog')), findsNothing);
     },
   );
 }

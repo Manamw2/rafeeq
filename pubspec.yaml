@@ -50,6 +50,11 @@ dependencies:
   shared_preferences: ^2.5.6
   camera: ^0.12.2
   permission_handler: ^13.1.1
+  http: ^1.7.0
+  flutter_dotenv: ^6.0.2
+  image: ^4.13.1
+  connectivity_plus: ^7.3.2
+  path_provider: ^2.1.7
 
 dev_dependencies:
   flutter_test:
@@ -70,6 +75,7 @@ flutter:
 
   assets:
     - assets/videos/
+    - .env
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.

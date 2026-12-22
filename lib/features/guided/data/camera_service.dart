@@ -1,8 +1,14 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:image/image.dart' as img;
+
+import 'ai_check_config.dart';
 
 /// Exception thrown when a camera hardware or initialization operation fails.
 class CameraServiceException implements Exception {
@@ -13,7 +19,9 @@ class CameraServiceException implements Exception {
 
   @override
   String toString() =>
-      cause == null ? 'CameraServiceException($message)' : 'CameraServiceException($message: $cause)';
+      cause == null
+          ? 'CameraServiceException($message)'
+          : 'CameraServiceException($message: $cause)';
 }
 
 /// Returns whether the current platform supports live mobile camera previews.
@@ -27,9 +35,72 @@ bool isCameraPlatformSupported({
   return platform == TargetPlatform.android || platform == TargetPlatform.iOS;
 }
 
-/// Preview-only front-camera service abstraction.
+/// Pure image processing function safe to run inside [Isolate.run].
 ///
-/// Never records video, never captures images, and never streams frames.
+/// Decodes [rawBytes], applies EXIF orientation, proportionally downscales so
+/// the longest side is at most [maxLongestSide] pixels, and re-encodes as JPEG.
+/// Returns `null` if [rawBytes] cannot be decoded. Never logs bytes.
+Uint8List? encodeDownscaledJpegFrame(
+  Uint8List rawBytes, {
+  int maxLongestSide = AiStepCheckConfig.maxFrameLongestSide,
+  int jpegQuality = AiStepCheckConfig.jpegQuality,
+}) {
+  if (rawBytes.isEmpty) return null;
+
+  final decoded = img.decodeImage(rawBytes);
+  if (decoded == null) return null;
+
+  final oriented = img.bakeOrientation(decoded);
+  final longest = math.max(oriented.width, oriented.height);
+
+  final img.Image target;
+  if (longest > maxLongestSide && maxLongestSide > 0) {
+    final scale = maxLongestSide / longest;
+    final targetWidth = math.max(1, (oriented.width * scale).round());
+    final targetHeight = math.max(1, (oriented.height * scale).round());
+    target = img.copyResize(
+      oriented,
+      width: targetWidth,
+      height: targetHeight,
+      interpolation: img.Interpolation.linear,
+    );
+  } else {
+    target = oriented;
+  }
+
+  final encoded = img.encodeJpg(target, quality: jpegQuality.clamp(1, 100));
+  return Uint8List.fromList(encoded);
+}
+
+/// Runs JPEG decode, EXIF orientation, proportional downscale, and JPEG
+/// re-encode off the main UI isolate using [Isolate.run].
+Future<Uint8List?> downscaleJpegInIsolate(
+  Uint8List rawBytes, {
+  int maxLongestSide = AiStepCheckConfig.maxFrameLongestSide,
+  int jpegQuality = AiStepCheckConfig.jpegQuality,
+}) {
+  if (kIsWeb) {
+    return Future<Uint8List?>.value(
+      encodeDownscaledJpegFrame(
+        rawBytes,
+        maxLongestSide: maxLongestSide,
+        jpegQuality: jpegQuality,
+      ),
+    );
+  }
+  return Isolate.run<Uint8List?>(
+    () => encodeDownscaledJpegFrame(
+      rawBytes,
+      maxLongestSide: maxLongestSide,
+      jpegQuality: jpegQuality,
+    ),
+  );
+}
+
+/// Front-camera service abstraction for preview and single-frame JPEG capture.
+///
+/// Never records audio or video, never writes to gallery, never persists frames,
+/// and never logs frame bytes or base64.
 abstract class CameraService {
   /// Whether this service supports camera hardware on the current platform.
   bool get isSupported;
@@ -43,12 +114,23 @@ abstract class CameraService {
   /// Finds an available front-facing camera, or returns `null` if none exists.
   Future<CameraDescription?> availableFrontCamera();
 
-  /// Opens and initializes a preview-only front camera controller.
+  /// Opens and initializes a front camera controller with audio disabled.
   ///
   /// Returns `null` if the platform is unsupported, no front camera exists, or
   /// the open operation was superseded by [release]. Throws
   /// [CameraServiceException] if opening/initializing the camera fails.
   Future<CameraController?> openFrontCamera();
+
+  /// Captures a single frame from the currently open preview controller,
+  /// deletes any temporary capture file immediately (even on error), downscales
+  /// the image off the main thread so the longest side is around
+  /// [maxLongestSide] pixels, and returns the JPEG bytes in memory.
+  ///
+  /// Returns `null` if the camera is not open or capture/encoding fails.
+  Future<Uint8List?> captureJpegFrame({
+    int maxLongestSide = AiStepCheckConfig.maxFrameLongestSide,
+    int jpegQuality = AiStepCheckConfig.jpegQuality,
+  });
 
   /// Releases the active camera controller, if any.
   ///
@@ -75,16 +157,23 @@ typedef AvailableCamerasLoader = Future<List<CameraDescription>> Function();
 typedef CameraControllerFactory = CameraController Function(
   CameraDescription description,
 );
+typedef CameraPictureTaker = Future<XFile?> Function(
+  CameraController? controller,
+);
+typedef TempFileBytesReader = Future<Uint8List> Function(XFile file);
 
 /// Real mobile implementation of [CameraService] backed by `package:camera`.
 class PlatformCameraService implements CameraService {
   PlatformCameraService({
     AvailableCamerasLoader? availableCamerasLoader,
     CameraControllerFactory? controllerFactory,
+    this.pictureTaker,
+    TempFileBytesReader? tempFileBytesReader,
     this.isWebOverride,
     this.platformOverride,
-  })  : _availableCamerasLoader = availableCamerasLoader ?? availableCameras,
-        _controllerFactory = controllerFactory ?? _defaultControllerFactory;
+  }) : _availableCamerasLoader = availableCamerasLoader ?? availableCameras,
+       _controllerFactory = controllerFactory ?? _defaultControllerFactory,
+       _tempFileBytesReader = tempFileBytesReader ?? _defaultTempFileBytesReader;
 
   static CameraController _defaultControllerFactory(
     CameraDescription description,
@@ -96,8 +185,14 @@ class PlatformCameraService implements CameraService {
     );
   }
 
+  static Future<Uint8List> _defaultTempFileBytesReader(XFile file) {
+    return file.readAsBytes();
+  }
+
   final AvailableCamerasLoader _availableCamerasLoader;
   final CameraControllerFactory _controllerFactory;
+  final CameraPictureTaker? pictureTaker;
+  final TempFileBytesReader _tempFileBytesReader;
   final bool? isWebOverride;
   final TargetPlatform? platformOverride;
 
@@ -106,9 +201,9 @@ class PlatformCameraService implements CameraService {
 
   @override
   bool get isSupported => isCameraPlatformSupported(
-        isWebOverride: isWebOverride,
-        platformOverride: platformOverride,
-      );
+    isWebOverride: isWebOverride,
+    platformOverride: platformOverride,
+  );
 
   @override
   CameraController? get controller => _controller;
@@ -165,6 +260,55 @@ class PlatformCameraService implements CameraService {
   }
 
   @override
+  Future<Uint8List?> captureJpegFrame({
+    int maxLongestSide = AiStepCheckConfig.maxFrameLongestSide,
+    int jpegQuality = AiStepCheckConfig.jpegQuality,
+  }) async {
+    if (!isSupported) return null;
+
+    final current = _controller;
+    if (pictureTaker == null &&
+        (current == null || !current.value.isInitialized)) {
+      return null;
+    }
+
+    XFile? capturedFile;
+    Uint8List? rawBytes;
+    try {
+      if (pictureTaker != null) {
+        capturedFile = await pictureTaker!(current);
+      } else {
+        capturedFile = await current!.takePicture();
+      }
+      if (capturedFile == null) {
+        return null;
+      }
+      rawBytes = await _tempFileBytesReader(capturedFile);
+    } catch (_) {
+      return null;
+    } finally {
+      final path = capturedFile?.path;
+      if (path != null && path.isNotEmpty) {
+        await _deleteTempFileQuietly(path);
+      }
+    }
+
+    if (rawBytes.isEmpty) {
+      return null;
+    }
+
+    try {
+      return await downscaleJpegInIsolate(
+        rawBytes,
+        maxLongestSide: maxLongestSide,
+        jpegQuality: jpegQuality,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<void> release() async {
     _operationToken++;
     final current = _controller;
@@ -178,6 +322,18 @@ class PlatformCameraService implements CameraService {
       await controller.dispose();
     } catch (_) {
       // Ignore disposal errors so release remains idempotent and safe.
+    }
+  }
+
+  Future<void> _deleteTempFileQuietly(String path) async {
+    if (kIsWeb) return;
+    try {
+      final file = File(path);
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (_) {
+      // Best-effort temp cleanup; never crash the child flow.
     }
   }
 }
@@ -200,6 +356,12 @@ class NoOpCameraService implements CameraService {
   Future<CameraController?> openFrontCamera() async => null;
 
   @override
+  Future<Uint8List?> captureJpegFrame({
+    int maxLongestSide = AiStepCheckConfig.maxFrameLongestSide,
+    int jpegQuality = AiStepCheckConfig.jpegQuality,
+  }) async => null;
+
+  @override
   Future<void> release() async {}
 }
 
@@ -210,10 +372,14 @@ class FakeCameraService implements CameraService {
     this.frontCamera = defaultFrontCamera,
     this.openError,
     this.availableError,
+    this.captureError,
     this.fakeController,
+    Uint8List? fakeCapturedFrame,
+    this.returnNullOnCapture = false,
     this.onOpen,
     this.onRelease,
-  });
+    this.onCapture,
+  }) : fakeCapturedFrame = fakeCapturedFrame ?? defaultFakeJpegBytes;
 
   static const CameraDescription defaultFrontCamera = CameraDescription(
     name: 'fake_front_camera',
@@ -221,13 +387,24 @@ class FakeCameraService implements CameraService {
     sensorOrientation: 270,
   );
 
+  static final Uint8List defaultFakeJpegBytes = Uint8List.fromList(<int>[
+    0xFF,
+    0xD8,
+    0xFF,
+    0xD9,
+  ]);
+
   bool supported;
   CameraDescription? frontCamera;
   Object? openError;
   Object? availableError;
+  Object? captureError;
   CameraController? fakeController;
+  Uint8List? fakeCapturedFrame;
+  bool returnNullOnCapture;
   Future<void> Function()? onOpen;
   Future<void> Function()? onRelease;
+  Future<Uint8List?> Function()? onCapture;
 
   bool _isOpen = false;
   int _operationToken = 0;
@@ -236,6 +413,7 @@ class FakeCameraService implements CameraService {
   int openCalls = 0;
   int releaseCalls = 0;
   int actualReleaseCount = 0;
+  int captureCalls = 0;
 
   @override
   bool get isSupported => supported;
@@ -284,6 +462,25 @@ class FakeCameraService implements CameraService {
 
     _isOpen = true;
     return fakeController;
+  }
+
+  @override
+  Future<Uint8List?> captureJpegFrame({
+    int maxLongestSide = AiStepCheckConfig.maxFrameLongestSide,
+    int jpegQuality = AiStepCheckConfig.jpegQuality,
+  }) async {
+    captureCalls++;
+    if (!supported || !_isOpen) return null;
+    if (onCapture != null) {
+      return onCapture!();
+    }
+    if (captureError != null) {
+      throw captureError!;
+    }
+    if (returnNullOnCapture) {
+      return null;
+    }
+    return fakeCapturedFrame;
   }
 
   @override

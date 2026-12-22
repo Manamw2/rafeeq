@@ -12,6 +12,7 @@ import '../../features/child_home/ui/child_activity_player_page.dart';
 import '../../features/child_home/ui/child_home_page.dart';
 import '../../features/children/state/children_providers.dart';
 import '../../features/children/ui/child_picker_page.dart';
+import '../../features/guided/ui/ai_check_debug_page.dart';
 import '../../features/guided/ui/camera_debug_page.dart';
 import '../../features/guided/ui/guided_step_player_page.dart';
 import '../../features/parent_pin/state/device_binding_provider.dart';
@@ -41,6 +42,7 @@ abstract final class AppRoutes {
   static const String settings = '/caregiver/settings';
   static const String notificationDebug = '$settings/notifications-debug';
   static const String cameraDebug = '$settings/camera-debug';
+  static const String aiCheckDebug = '$settings/ai-check-debug';
   static const String pinSetup = '/pin/setup';
   static const String childHome = '/child/home';
   static const String childUnlock = '/child/unlock';
@@ -282,6 +284,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     GoRoute(
                       path: 'camera-debug',
                       builder: (context, state) => const CameraDebugPage(),
+                    ),
+                  if (kDebugMode)
+                    GoRoute(
+                      path: 'ai-check-debug',
+                      builder: (context, state) => const AiCheckDebugPage(),
                     ),
                 ],
               ),
