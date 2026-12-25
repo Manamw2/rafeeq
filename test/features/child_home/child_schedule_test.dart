@@ -295,6 +295,11 @@ void main() {
 
       expect(find.text('مرحبًا يا سارة 🌈'), findsOneWidget);
       expect(find.byKey(const Key('child_mode_lock_button')), findsOneWidget);
+      expect(find.byKey(const Key('child_home_nfc_button')), findsOneWidget);
+      expect(
+        tester.getSize(find.byKey(const Key('child_home_nfc_button'))).height,
+        greaterThanOrEqualTo(56),
+      );
       expect(find.text('يوم هادئ اليوم'), findsOneWidget);
       expect(find.text('لا توجد أنشطة مجدولة اليوم، استمتع بوقتك!'),
           findsOneWidget);

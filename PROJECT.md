@@ -13,7 +13,10 @@ It is NOT code to port. Build idiomatic Flutter widgets. Where it conflicts with
 users/{uid}: parent profile and PIN hash
 users/{uid}/children/{childId}: name, age, avatar
 users/{uid}/children/{childId}/schedule/{itemId}: title, icon, time, days, skillIds
-users/{uid}/children/{childId}/cards/{cardId}: NFC tag id, skillId
+users/{uid}/cards/{tagId}      // document id IS the normalized tagId; shared by all children of the account
+  - tagId: string              // uppercase hex, no separators
+  - skillId: string            // references skills/{skillId}
+  - label: string
 skills/{skillId}             // shared, read-only for users, seeded manually
   - category: string         // "independence" | "social" | "vocational"
   - title: string
@@ -57,3 +60,18 @@ skills/{skillId}             // shared, read-only for users, seeded manually
 - The prompt is neutral and describes what correct looks like (the step's checkPrompt). It never describes or comments on the child.
 - Wrong answers get a gentle Arabic hint. No negative words.
 - API key and model id come from .env.
+
+## NFC rules
+- Android only, foreground reading only. Guard everything with kIsWeb so the Chrome build doesn't crash.
+- A card is identified by its tag UID, normalized to uppercase hex without separators. We never write to cards.
+- Card links live in users/{uid}/cards/{tagId}. They belong to the account, NOT to a child.
+  A card is linked to one skill; the same skill can have several cards. The document id is the
+  normalized tagId, so a card can't be linked twice. Fields: tagId, skillId, label.
+- Linking, changing and unlinking cards are caregiver-only. Scanning a card to OPEN a skill also works in
+  child mode, with no PIN, and must never let a child leave child mode or reach caregiver screens.
+- Child-facing wording is positive only: an unknown card gets a gentle message, never an error.
+- A card opens one skill (guided if cameraCheck = true, otherwise plain video). It isn't a schedule item,
+  so it never calls markDone.
+- If NFC is unsupported or off, offer the manual skill list instead.
+- Debug builds only: a "simulate card" control emits a chosen tagId through the same code path as a real read.
+  It must not exist in release builds.

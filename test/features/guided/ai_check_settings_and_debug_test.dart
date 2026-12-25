@@ -47,9 +47,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Setting title + privacy note visible, default OFF before consent.
+      // Setting title + privacy note + NFC cards button visible, default OFF before consent.
       expect(find.text(kAiCameraCheckSettingTitle), findsOneWidget);
       expect(find.text(kAiCameraCheckPrivacyNote), findsOneWidget);
+      expect(find.byKey(const Key('settings_nfc_cards_button')), findsOneWidget);
 
       SwitchListTile switchTile() => tester.widget<SwitchListTile>(
         find.byKey(const Key('settings_ai_check_switch')),

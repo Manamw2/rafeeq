@@ -15,6 +15,9 @@ import '../../features/children/ui/child_picker_page.dart';
 import '../../features/guided/ui/ai_check_debug_page.dart';
 import '../../features/guided/ui/camera_debug_page.dart';
 import '../../features/guided/ui/guided_step_player_page.dart';
+import '../../features/nfc/ui/nfc_cards_page.dart';
+import '../../features/nfc/ui/nfc_debug_page.dart';
+import '../../features/nfc/ui/nfc_scan_page.dart';
 import '../../features/parent_pin/state/device_binding_provider.dart';
 import '../../features/parent_pin/state/parent_pin_providers.dart';
 import '../../features/parent_pin/ui/pin_setup_page.dart';
@@ -37,15 +40,26 @@ abstract final class AppRoutes {
   static const String forgotPassword = '/forgot-password';
   static const String childPicker = '/children';
   static const String caregiverHome = '/caregiver/home';
+  static const String caregiverNfcScan = '/caregiver/nfc-scan';
   static const String skills = '/caregiver/skills';
   static const String schedule = '/caregiver/schedule';
   static const String settings = '/caregiver/settings';
+  static const String nfcCards = '$settings/nfc-cards';
   static const String notificationDebug = '$settings/notifications-debug';
   static const String cameraDebug = '$settings/camera-debug';
   static const String aiCheckDebug = '$settings/ai-check-debug';
+  static const String nfcDebug = '$settings/nfc-debug';
   static const String pinSetup = '/pin/setup';
   static const String childHome = '/child/home';
+  static const String childNfcScan = '$childHome/nfc';
   static const String childUnlock = '/child/unlock';
+
+  static String nfcCardsPath({String? tagId}) {
+    if (tagId == null || tagId.trim().isEmpty) {
+      return nfcCards;
+    }
+    return '$nfcCards?tagId=${Uri.encodeQueryComponent(tagId.trim())}';
+  }
 
   static String skillDetailPath(String skillId) =>
       '$skills/${Uri.encodeComponent(skillId)}';
@@ -64,6 +78,9 @@ abstract final class AppRoutes {
   static String childActivityPlayPath(String itemId) =>
       '$childHome/activity/${Uri.encodeComponent(itemId)}';
 
+  static String childSkillPlayPath(String skillId) =>
+      '$childHome/skill/${Uri.encodeComponent(skillId)}';
+
   static const Set<String> authRoutes = {
     login,
     signUp,
@@ -72,15 +89,20 @@ abstract final class AppRoutes {
 
   static const Set<String> childRoutes = {
     childHome,
+    childNfcScan,
     childUnlock,
   };
 
   static final RegExp _childActivityRoutePattern =
       RegExp(r'^/child/home/activity/[^/]+$');
 
+  static final RegExp _childSkillRoutePattern =
+      RegExp(r'^/child/home/skill/[^/]+$');
+
   static bool isChildRoute(String location) =>
       childRoutes.contains(location) ||
-      _childActivityRoutePattern.hasMatch(location);
+      _childActivityRoutePattern.hasMatch(location) ||
+      _childSkillRoutePattern.hasMatch(location);
 }
 
 class _RouterRefreshNotifier extends ChangeNotifier {
@@ -201,6 +223,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.pinSetup,
         builder: (context, state) => const PinSetupPage(),
       ),
+      GoRoute(
+        path: AppRoutes.caregiverNfcScan,
+        builder: (context, state) => const NfcScanPage(isChildMode: false),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return CaregiverShell(navigationShell: navigationShell);
@@ -274,6 +300,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: AppRoutes.settings,
                 builder: (context, state) => const SettingsPage(),
                 routes: [
+                  GoRoute(
+                    path: 'nfc-cards',
+                    builder: (context, state) => NfcCardsPage(
+                      initialTagId: state.uri.queryParameters['tagId'],
+                    ),
+                  ),
                   if (kDebugMode)
                     GoRoute(
                       path: 'notifications-debug',
@@ -289,6 +321,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     GoRoute(
                       path: 'ai-check-debug',
                       builder: (context, state) => const AiCheckDebugPage(),
+                    ),
+                  if (kDebugMode)
+                    GoRoute(
+                      path: 'nfc-debug',
+                      builder: (context, state) => const NfcDebugPage(),
                     ),
                 ],
               ),
@@ -308,6 +345,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 parentNavigatorKey: rootNavigatorKey,
                 builder: (context, state) => ChildActivityPlayerPage(
                   itemId: state.pathParameters['itemId'] ?? '',
+                ),
+              ),
+              GoRoute(
+                path: 'nfc',
+                parentNavigatorKey: rootNavigatorKey,
+                builder: (context, state) => const NfcScanPage(
+                  isChildMode: true,
+                ),
+              ),
+              GoRoute(
+                path: 'skill/:skillId',
+                parentNavigatorKey: rootNavigatorKey,
+                builder: (context, state) => ChildStandaloneSkillPlayerPage(
+                  skillId: state.pathParameters['skillId'] ?? '',
                 ),
               ),
             ],

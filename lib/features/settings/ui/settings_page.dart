@@ -143,6 +143,14 @@ class SettingsPage extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             BigButton(
+              key: const Key('settings_nfc_cards_button'),
+              label: 'ربط كروت NFC',
+              emoji: '📲',
+              variant: BigButtonVariant.primary,
+              onPressed: () => context.push(AppRoutes.nfcCards),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            BigButton(
               label: isLoading ? 'جاري تسجيل الخروج...' : 'تسجيل الخروج',
               variant: BigButtonVariant.secondary,
               onPressed: isLoading ? null : () => _confirmAndSignOut(context, ref),
@@ -166,6 +174,13 @@ class SettingsPage extends ConsumerWidget {
                 label: 'تشخيص فحص الذكاء الاصطناعي',
                 variant: BigButtonVariant.secondary,
                 onPressed: () => context.push(AppRoutes.aiCheckDebug),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              BigButton(
+                key: const Key('settings_nfc_debug_button'),
+                label: 'اختبار NFC',
+                variant: BigButtonVariant.secondary,
+                onPressed: () => context.push(AppRoutes.nfcDebug),
               ),
             ],
           ],

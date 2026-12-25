@@ -96,11 +96,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('من سيتعلّم اليوم؟'), findsOneWidget);
 
-    // Child Picker -> Caregiver Home (with bottom nav & StepProgressBar)
+    // Child Picker -> Caregiver Home (with bottom nav, StepProgressBar & NFC scan)
     await tester.tap(find.text('سارة'));
     await tester.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(StepProgressBar), findsOneWidget);
+    expect(find.text('مسح كارت NFC'), findsOneWidget);
 
     // Switch caregiver bottom nav tabs
     await tester.tap(find.text('المهارات'));
@@ -114,6 +115,7 @@ void main() {
     await tester.tap(find.text('الإعدادات'));
     await tester.pumpAndSettle();
     expect(find.text('إعدادات المشرف'), findsOneWidget);
+    expect(find.text('ربط كروت NFC'), findsOneWidget);
 
     // Back to Caregiver Home -> Child Home inside ChildModeShell
     await tester.tap(find.text('الرئيسية'));
@@ -122,6 +124,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('مرحبًا يا سارة 🌈'), findsOneWidget);
     expect(find.byKey(const Key('child_mode_lock_button')), findsOneWidget);
+    expect(find.byKey(const Key('child_home_nfc_button')), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
   });
 }

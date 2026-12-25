@@ -105,6 +105,14 @@ class CaregiverHomePage extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             BigButton(
+              key: const Key('caregiver_home_nfc_scan_button'),
+              label: 'مسح كارت NFC',
+              emoji: '📲',
+              variant: BigButtonVariant.primary,
+              onPressed: () => context.push(AppRoutes.caregiverNfcScan),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            BigButton(
               label: 'وضع الطفل',
               emoji: '🧒',
               variant: BigButtonVariant.sun,

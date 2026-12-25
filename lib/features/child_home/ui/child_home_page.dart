@@ -143,111 +143,138 @@ class ChildHomePage extends ConsumerWidget {
     final skillsAsync = ref.watch(skillsStreamProvider);
     final isMarkingDone = ref.watch(completionsControllerProvider).isLoading;
 
-    return scheduleAsync.when(
-      loading: () => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(color: palette.primary),
-            const SizedBox(height: AppSpacing.md),
-            Text('جارٍ تجهيز يومك...', style: textTheme.bodyLarge),
-          ],
-        ),
-      ),
-      error: (_, _) => EmptyState(
-        emoji: '💛',
-        title: 'نحتاج لحظة لتجهيز يومك',
-        subtitle: 'اضغط للمحاولة من جديد.',
-        actionLabel: 'إعادة المحاولة',
-        onAction: () {
-          ref.invalidate(selectedChildScheduleStreamProvider);
-          ref.invalidate(todayCompletionsStreamProvider);
-        },
-      ),
-      data: (view) {
-        if (view.isEmpty) {
-          return const EmptyState(
-            emoji: '🌈',
-            title: 'يوم هادئ اليوم',
-            subtitle: 'لا توجد أنشطة مجدولة اليوم، استمتع بوقتك!',
-          );
-        }
-
-        final nowItem = view.nowItem;
-        final nextItem = view.nextItem;
-
-        return ListView(
-          padding: AppSpacing.pagePadding,
-          children: [
-            if (view.allDone) ...[
-              const _AllDoneCard(),
-              const SizedBox(height: AppSpacing.md),
-            ] else if (nowItem != null) ...[
-              Text('الآن', style: textTheme.bodyMedium),
-              const SizedBox(height: AppSpacing.xs),
-              _NowActivityCard(
-                item: nowItem,
-                hasSkills: _hasPlayableSkills(nowItem, skillsAsync),
-                isBusy: isMarkingDone,
-                onAction: () {
-                  if (_hasPlayableSkills(nowItem, skillsAsync)) {
-                    context.push(AppRoutes.childActivityPlayPath(nowItem.id));
-                  } else {
-                    _markItemDone(ref, nowItem);
-                  }
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            if (!view.allDone && nextItem != null) ...[
-              Text('بعد ذلك', style: textTheme.bodyMedium),
-              const SizedBox(height: AppSpacing.xs),
-              _NextActivityCard(
-                item: nextItem,
-                onTap: () => _openItem(
-                  context,
-                  ref,
-                  nextItem,
-                  isDone: false,
-                  skillsAsync: skillsAsync,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            Text('يومي', style: textTheme.bodyMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Container(
-              margin: const EdgeInsetsDirectional.only(start: AppSpacing.xs),
-              padding: const EdgeInsetsDirectional.only(start: AppSpacing.md),
-              decoration: BoxDecoration(
-                border: BorderDirectional(
-                  start: BorderSide(color: palette.line, width: 3),
-                ),
-              ),
+    return Column(
+      children: [
+        Expanded(
+          child: scheduleAsync.when(
+            loading: () => Center(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (final item in view.allTodayItems) ...[
-                    _TimelineActivityItem(
-                      item: item,
-                      isDone: view.isDone(item.id),
-                      isNow: nowItem?.id == item.id,
-                      onTap: () => _openItem(
-                        context,
-                        ref,
-                        item,
-                        isDone: view.isDone(item.id),
-                        skillsAsync: skillsAsync,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
+                  CircularProgressIndicator(color: palette.primary),
+                  const SizedBox(height: AppSpacing.md),
+                  Text('جارٍ تجهيز يومك...', style: textTheme.bodyLarge),
                 ],
               ),
             ),
-          ],
-        );
-      },
+            error: (_, _) => EmptyState(
+              emoji: '💛',
+              title: 'نحتاج لحظة لتجهيز يومك',
+              subtitle: 'اضغط للمحاولة من جديد.',
+              actionLabel: 'إعادة المحاولة',
+              onAction: () {
+                ref.invalidate(selectedChildScheduleStreamProvider);
+                ref.invalidate(todayCompletionsStreamProvider);
+              },
+            ),
+            data: (view) {
+              if (view.isEmpty) {
+                return const EmptyState(
+                  emoji: '🌈',
+                  title: 'يوم هادئ اليوم',
+                  subtitle: 'لا توجد أنشطة مجدولة اليوم، استمتع بوقتك!',
+                );
+              }
+
+              final nowItem = view.nowItem;
+              final nextItem = view.nextItem;
+
+              return ListView(
+                padding: AppSpacing.pagePadding,
+                children: [
+                  if (view.allDone) ...[
+                    const _AllDoneCard(),
+                    const SizedBox(height: AppSpacing.md),
+                  ] else if (nowItem != null) ...[
+                    Text('الآن', style: textTheme.bodyMedium),
+                    const SizedBox(height: AppSpacing.xs),
+                    _NowActivityCard(
+                      item: nowItem,
+                      hasSkills: _hasPlayableSkills(nowItem, skillsAsync),
+                      isBusy: isMarkingDone,
+                      onAction: () {
+                        if (_hasPlayableSkills(nowItem, skillsAsync)) {
+                          context.push(
+                            AppRoutes.childActivityPlayPath(nowItem.id),
+                          );
+                        } else {
+                          _markItemDone(ref, nowItem);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (!view.allDone && nextItem != null) ...[
+                    Text('بعد ذلك', style: textTheme.bodyMedium),
+                    const SizedBox(height: AppSpacing.xs),
+                    _NextActivityCard(
+                      item: nextItem,
+                      onTap: () => _openItem(
+                        context,
+                        ref,
+                        nextItem,
+                        isDone: false,
+                        skillsAsync: skillsAsync,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  Text('يومي', style: textTheme.bodyMedium),
+                  const SizedBox(height: AppSpacing.xs),
+                  Container(
+                    margin: const EdgeInsetsDirectional.only(
+                      start: AppSpacing.xs,
+                    ),
+                    padding: const EdgeInsetsDirectional.only(
+                      start: AppSpacing.md,
+                    ),
+                    decoration: BoxDecoration(
+                      border: BorderDirectional(
+                        start: BorderSide(color: palette.line, width: 3),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final item in view.allTodayItems) ...[
+                          _TimelineActivityItem(
+                            item: item,
+                            isDone: view.isDone(item.id),
+                            isNow: nowItem?.id == item.id,
+                            onTap: () => _openItem(
+                              context,
+                              ref,
+                              item,
+                              isDone: view.isDone(item.id),
+                              skillsAsync: skillsAsync,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.pageHorizontal,
+            AppSpacing.xs,
+            AppSpacing.pageHorizontal,
+            AppSpacing.md,
+          ),
+          child: BigButton(
+            key: const Key('child_home_nfc_button'),
+            label: 'كارت',
+            emoji: '📲',
+            variant: BigButtonVariant.primary,
+            onPressed: () => context.push(AppRoutes.childNfcScan),
+          ),
+        ),
+      ],
     );
   }
 }
